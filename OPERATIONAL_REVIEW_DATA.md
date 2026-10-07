@@ -41,3 +41,9 @@ The subsequently requested `lecturer-hours.js` overrides the productivity view w
 The provided 2026 lecturer report was read without modifying the workbook. Individual monthly component rows were used, not repeated subtotals or grand totals. The combined Rozan/Mohammad row explicitly identifies Mohammad from March; January/February were excluded from his existing account. Seven existing lecturer usernames matched, with 31 populated monthly records. Import sets component fields and provenance at the existing monthly productivity path, making repeat execution idempotent; it never writes users or creates accounts. No 2025, supervision or unmatched lecturer data is imported.
 
 Synthetic browser fixtures, no live student downloads or writes. Tests cover valid dates/year boundaries, zero baseline, month switching, cohort merging, unique submitters, drill-down/search/escaping, semester counts, source failures, admin guard and desktop/mobile overflow.
+
+
+## Monthly revenue workbook import
+Revenue is loaded from authenticated `operationalRevenue/2026-Q3`, not public JavaScript assets. The import contains only the July–September 2026 product detail rows from `أهداف مبيعات المنتجات` (B89:F120), excluding the entire `المتجر` group. Source filename, SHA-256 and each row's cell range are retained with the database import. No transaction identities or order references are imported.
+
+Monthly category and product charts and the selected-month financial table sum each detail row once. Names containing `تحصيل` populate the collection component; other rows populate sales. Both use the workbook's values without tax. Precomputed category totals and monthly summary formulas are not used: some omit rows, and September's monthly summary has a formula error. No quarterly target is divided into invented monthly program targets. Financial supervision rows do not add a supervision workflow to the SIS.

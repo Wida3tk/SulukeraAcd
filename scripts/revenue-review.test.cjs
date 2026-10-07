@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const{chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000}});
+ await page.setContent('<html dir="rtl"><body><div id="performanceContent"></div></body></html>');await page.addStyleTag({path:'performance-review.css'});
+ await page.evaluate(()=>{window.currentUser={role:'admin'};window.reads=0;window.escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));window.performanceRender=()=>{document.getElementById('performanceContent').innerHTML='<div class="or-dashboard"><details class="or-data-notes"></details></div>';};window.fixture={months:['2026-07','2026-08','2026-09'],rows:[{name:'ABA مباشر',group:'ABA',kind:'sales',values:{'2026-07':100,'2026-08':200,'2026-09':0}},{name:'ABA تحصيل',group:'ABA',kind:'collection',values:{'2026-07':20,'2026-08':30,'2026-09':40}},{name:'OBM',group:'OBM',kind:'sales',values:{'2026-07':50,'2026-08':0,'2026-09':70}},{name:'منتجات المتجر',group:'المتجر',kind:'sales',values:{'2026-07':999,'2026-08':999,'2026-09':999}}]};window.fbRef=path=>{if(path!=='operationalRevenue/2026-Q3')throw Error('unexpected path');return {once:async()=>{reads++;return {val:()=>fixture};}};};});
+ await page.addScriptTag({path:'revenue-review.js'});await page.evaluate(()=>performanceRender());await page.waitForFunction(()=>revenueReview.state==='ready');
+ assert.deepEqual(await page.evaluate(()=>revenueTotals(revenueRows(),'2026-07')),{sales:150,collection:20,total:170});assert.equal(await page.evaluate(()=>reads),1);
+ assert.equal(await page.locator('.or-revenue-card').count(),5);assert.equal(await page.getByLabel('تصنيف الإيرادات').locator('option').count(),3);assert.equal(await page.locator('#operationalRevenueContent').innerText().then(t=>t.includes('999.00')),false);
+ await page.getByLabel('تصنيف الإيرادات').selectOption('ABA');assert.deepEqual(await page.evaluate(()=>revenueTotals(revenueRows(),'2026-08')),{sales:200,collection:30,total:230});
+ await page.getByRole('navigation',{name:'شهور التفاصيل المالية'}).getByRole('button').first().click();assert.equal(await page.evaluate(()=>revenueReview.month),'2026-07');assert.equal(await page.getByRole('table',{name:'التفاصيل المالية الشهرية'}).locator('tfoot').innerText().then(t=>t.includes('120.00')),true);
+ assert.equal(await page.evaluate(()=>{try{revenueTotals([{values:{}}],'2026-07');return false;}catch(e){return true;}}),true);
+ await page.screenshot({path:'.tools/revenue-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'.tools/revenue-mobile.png',fullPage:true});
+ await page.evaluate(()=>{currentUser={role:'student'};document.getElementById('performanceContent').innerHTML='';performanceRender();return revenueLoad();});assert.equal(await page.evaluate(()=>reads),1);assert.equal(await page.locator('#operationalRevenueContent').count(),0);
+ await browser.close();console.log('PASS: authenticated scoped loading, store exclusion, monthly sales/collection totals, category/month selection, missing-data guard, mobile layout');
+})().catch(e=>{console.error(e);process.exitCode=1;});
