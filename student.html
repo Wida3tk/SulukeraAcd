@@ -1879,12 +1879,28 @@ function secureExamAvailabilityNote(closesAt){
   const time=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Riyadh'}).format(close);
   return `نود التنويه بأن الاختبار متاح إلى الساعة ${time} من يوم ${date}. ويمكنك حل الاختبار خلال هذه المدة في الوقت المناسب لك.`;
 }
+function sortSecureExamsForDisplay(exams, now){
+  const time = value => Date.parse(value);
+  const priority = exam => {
+    const opens = time(exam.opensAt), closes = time(exam.closesAt);
+    if (!Number.isFinite(opens) || !Number.isFinite(closes)) return 3;
+    if (now > closes) return 2;
+    return now < opens ? 1 : 0;
+  };
+  return [...exams].sort((a,b) => {
+    const group = priority(a);
+    return group - priority(b) ||
+      (group === 0 ? time(a.closesAt) - time(b.closesAt) :
+       group === 1 ? time(a.opensAt) - time(b.opensAt) :
+       group === 2 ? time(b.closesAt) - time(a.closesAt) : 0);
+  });
+}
 function renderSecureExamCards(){
   const host=document.getElementById('secureExamArea');
   if(!host) return;
   if(!secureExamList.length){const professionalExam=getStudentProfessionalContext()?getProfessionalExamPreview():null;host.innerHTML=professionalExam?`<div class="empty"><strong style="display:block;color:#092b77;margin-bottom:6px">${escapeHtml(professionalExam.title)}</strong>سيُتاح بتاريخ ${escapeHtml(professionalDateLabel(professionalExam.raw,true))}</div>`:'<div class="empty">لا توجد اختبارات إلكترونية منشورة حاليًا.</div>';return;}
   const now=Date.now();
-  host.innerHTML=`<div style="display:grid;gap:12px">${secureExamList.map(exam=>{
+  host.innerHTML=`<div style="display:grid;gap:12px">${sortSecureExamsForDisplay(secureExamList,now).map(exam=>{
     const opens=new Date(exam.opensAt).getTime(),closes=new Date(exam.closesAt).getTime(),isOpen=now>=opens&&now<=closes;
     const submitted=exam.attempts.filter(attempt=>attempt.status==='submitted');
     const inProgress=exam.attempts.find(attempt=>attempt.status==='in_progress');
