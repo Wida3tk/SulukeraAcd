@@ -35,7 +35,7 @@ function execStudentSatisfaction(){
 }
 async function execLoadLecturers(){
  if(perfExec.lecturer.state!=='idle'||typeof lecturerSurveyRequest!=='function')return;perfExec.lecturer.state='loading';
- const user=currentUser;try{const data=await lecturerSurveyRequest('/admin/lecturer-satisfaction');if(currentUser!==user)return;perfExec.lecturer={state:'ready',data};}catch{perfExec.lecturer={state:'error',data:null};}
+ const user=currentUser;try{const data=await lecturerSurveyRequest('/admin/lecturer-satisfaction?history=1');if(currentUser!==user)return;perfExec.lecturer={state:'ready',data};}catch{perfExec.lecturer={state:'error',data:null};}
  if(currentUser?.role==='admin'&&document.getElementById('perfExec'))execRefreshPanel();
 }
 function execLecturerSatisfaction(){

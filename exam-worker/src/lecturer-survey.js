@@ -35,7 +35,19 @@ export async function handleLecturerSurvey(request,env,auth,path,deps){
   }fail('METHOD_NOT_ALLOWED',405);
  }
  if(auth.profile.role!=='admin')fail('FORBIDDEN',403);if(path!=='/admin/lecturer-satisfaction'||request.method!=='GET')fail('NOT_FOUND',404);
- const {campaigns,users}=await context(deps,auth.token),campaign=campaigns[0];
+ const {campaigns,users}=await context(deps,auth.token),query=new URL(request.url).searchParams,selected=query.get('campaign'),campaign=selected?campaigns.find(c=>c.id===selected):campaigns[0];
+ if(selected&&!campaign)fail('INVALID_CAMPAIGN');
+ if(query.get('history')==='1'){
+  const history=[];
+  for(const item of [...campaigns].reverse()){
+   const url=new URL(request.url);url.searchParams.delete('history');url.searchParams.set('campaign',item.id);
+   const report=await handleLecturerSurvey(new Request(url,{headers:request.headers}),env,auth,path,deps);
+   const {records,pending,...summary}=report.data;history.push(summary);
+  }
+  const url=new URL(request.url);url.searchParams.delete('history');
+  const latest=await handleLecturerSurvey(new Request(url,{headers:request.headers}),env,auth,path,deps);
+  return {data:{...latest.data,history}};
+ }
  if(!campaign)return {data:{campaign:null,responseCount:0,eligibleCount:0,eligibleResponded:0,responseRate:null,pending:[],records:[],overallPercent:null,dimensionsPercent:null,recommendationAverage:null,recommendationDistribution:Array(10).fill(0),problemCount:0,stages:model.stages.map(([id,label])=>({id,label,count:0})),questions:Object.fromEntries(model.ratings.map(([key])=>[key,{distribution:[0,0,0,0,0],average:null,percent:null}]))}};
  const result=await env.DB.prepare('SELECT lecturer_uid,lecturer_name,lecturer_username,responses_json,submitted_at FROM lecturer_survey_responses WHERE campaign_id=? ORDER BY submitted_at DESC').bind(campaign.id).all();
  const roster=Object.entries(users).filter(([uid,u])=>u.role==='lecturer'&&belongs(campaign,uid,u)&&!isExempt(campaign,uid,u)).map(([uid,u])=>({uid,name:u.name||u.username,username:u.username||uid}));
