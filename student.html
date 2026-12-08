@@ -1743,7 +1743,7 @@ function getStudentExamSchedules(){
   const subjectKeys=new Set(getStudentSubjects(currentUser.fbKey).map(subject=>subject.key));
   return Object.entries(dbData.examSchedules||{})
     .map(([key,exam])=>({key,...exam}))
-    .filter(exam=>exam.published!==false && sameBatchName(exam.batch,student.batch) && subjectKeys.has(exam.subjectKey))
+    .filter(exam=>exam.published!==false && (!exam.visibleFrom||Date.now()>=Date.parse(exam.visibleFrom)) && sameBatchName(exam.batch,student.batch) && subjectKeys.has(exam.subjectKey))
     .sort((a,b)=>`${a.date||''}T${a.startTime||''}`.localeCompare(`${b.date||''}T${b.startTime||''}`));
 }
 function formatExamDate(dateValue){
@@ -3186,5 +3186,6 @@ window.addEventListener('load', initFB);
 <script src="platform-announcement.js?v=20261028-corrected"></script>
 <link rel="stylesheet" href="lecturer-grading-gate.css?v=20261102">
 <script src="lecturer-grading-gate.js?v=20261102"></script>
+<script src="december-exam-notice.js?v=20261208"></script>
 </body>
 </html>
