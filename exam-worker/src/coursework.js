@@ -33,7 +33,7 @@ export function attendanceGrade(percent, max, revised=true) {
   return percent >= 80 ? max : null;
 }
 function recordingAttendanceGrade(percent,max){return percent>=80?max:percent>=50?Math.min(2,max):null;}
-const usesRecordingWatch=lesson=>String(lesson?.opens_at||'').slice(0,10)>='2026-11-15';
+const usesRecordingWatch=lesson=>lesson?.personalRecordingAttendanceAuto===true||String(lesson?.opens_at||'').slice(0,10)>='2026-11-15';
 export function revisedAttendancePolicy(lesson,max){return max===3&&String(lesson.opens_at||'').slice(0,10)>='2026-10-04';}
 function isProfessional(s) {
   return (
@@ -171,6 +171,7 @@ async function serviceFetch(env, ctx, path, options = {}) {
   return response;
 }
 async function synchronize(env, ctx, l, studentKey, actor, attendanceOnly=false) {
+  if(studentKey==='std_SUL_040'&&['off_5zwxxi_course_14','off_5zwxxi_course_15'].includes(l.subject_key)&&!l.personalRecordingAttendanceAuto){const student=await (await serviceFetch(env,ctx,'students/'+studentKey)).json();l=studentLessonDeadline(l,student);}
   const now = new Date().toISOString();
   await env.DB.prepare(
     "INSERT INTO coursework_sync VALUES (?,?,'pending',NULL,?) ON CONFLICT(lesson_id,student_key) DO UPDATE SET state='pending',updated_at=excluded.updated_at",
@@ -223,7 +224,7 @@ async function synchronize(env, ctx, l, studentKey, actor, attendanceOnly=false)
         current ||
         (await (await serviceFetch(env, ctx, `grades/${legacy}`)).json()) ||
         {};
-      if(!(l.subject_key==='off_5zwxxi_course_18'&&Number(l.week)===3)&&attendanceOnly&&['automatic-zoom-attendance','automatic-recording-watch'].includes(attendance?.approved_by)&&previous[`w${l.week}_attendProvisional`]!==true&&(previous[`w${l.week}_attendEntered`]===true||Number(previous[`w${l.week}_attend`])>0)){
+      if(!l.personalRecordingAttendanceAuto&&!(l.subject_key==='off_5zwxxi_course_18'&&Number(l.week)===3)&&attendanceOnly&&['automatic-zoom-attendance','automatic-recording-watch'].includes(attendance?.approved_by)&&previous[`w${l.week}_attendProvisional`]!==true&&(previous[`w${l.week}_attendEntered`]===true||Number(previous[`w${l.week}_attend`])>0)){
         await env.DB.prepare("UPDATE coursework_sync SET state='synced',error='MANUAL_ATTENDANCE_PROTECTED',updated_at=? WHERE lesson_id=? AND student_key=?").bind(now,l.id,studentKey).run();return true;
       }
       let payload = {
@@ -239,6 +240,7 @@ async function synchronize(env, ctx, l, studentKey, actor, attendanceOnly=false)
       if((attendance||(best?.score!=null&&reflection?.score!=null))&&fields[`w${l.week}_attend`]!=null)payload[`w${l.week}_attendProvisional`]=false;
       const attendanceValue=payload[`w${l.week}_attend`];
       if(attendanceValue!=null)payload[`w${l.week}_attendNote`]=Number(attendanceValue)<maxAttend?(usesRecordingWatch(l)?'يمكنك متابعة التسجيل داخل المنصة حتى تصل إلى 80% للحصول على درجة الحضور الكاملة.':'يرجى استكمال متطلبات الحضور المسجل المعتمدة للفصل.') :'';
+      if(l.personalRecordingAttendanceAuto){const bestAttendance=Math.max(Number(previous[`w${l.week}_attend`])||0,Number(payload[`w${l.week}_attend`])||0);payload[`w${l.week}_attend`]=bestAttendance;payload[`w${l.week}_attendEntered`]=true;payload[`w${l.week}_attendProvisional`]=false;payload[`w${l.week}_attendNote`]=bestAttendance>=maxAttend?'':'يمكنك متابعة التسجيل داخل المنصة حتى تصل إلى 80% للحصول على درجة الحضور الكاملة.';}
       payload=combinedEvidenceAttendance(l,previous,payload);
       const token = await ctx.firebaseAdminToken(env),
         write = await fetch(`${dbUrl}/grades/${key}.json`, {

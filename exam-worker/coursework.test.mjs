@@ -736,3 +736,17 @@ test('students review only their submitted answers, including after closing',asy
 });
 
 test('complete Zoom report records unlinked students absent only in the chosen course',async()=>{const f=fixtures();f.records.students.missing={...f.records.students.student,id:'SUL-2'};f.records.enrollments.missing={studentKey:'missing',subjectKey:'course'};f.records.enrollments.outside={studentKey:'outside',subjectKey:'different'};const id=(await f.call('admin','/lesson',f.config)).data.id;await f.call('admin','/attendance',{lessonId:id,sourceHash:'full-roster',completeRoster:true,rows:[{studentKey:'student',percent:90}]});assert.equal(f.sql.prepare('SELECT percent FROM course_attendance WHERE student_key=?').get('missing').percent,0);assert.equal(f.sql.prepare('SELECT percent FROM course_attendance WHERE student_key=?').get('student').percent,90);assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM course_attendance WHERE student_key=?').get('outside').n,0);});
+
+test('personal recording recovery credits Walaa without lecturer review and preserves higher scores',async()=>{
+ for(const [percent,prior,expected] of [[50,0,2],[80,0,3],[50,3,3]]){
+  const f=fixtures(),id='off_5zwxxi_course_14_lesson_1',key='std_SUL_040';
+  await f.call('admin','/lesson',f.config);
+  f.sql.prepare('INSERT INTO course_lessons SELECT ?,?,week,title,opens_at,closes_at,questions_json,status,zoom_url,recording_url,pdf_url,duration_minutes,updated_at FROM course_lessons WHERE id=?').run(id,'off_5zwxxi_course_14','course_lesson_1');
+  f.sql.prepare('INSERT OR REPLACE INTO lesson_assessment VALUES(?,?,?,?,?)').run(id,6,3,6,'discussion');
+  f.sql.prepare('INSERT INTO course_attendance VALUES(?,?,?,?,?,?)').run(id,key,percent,'watch-test','automatic-recording-watch',new Date().toISOString());
+  f.sql.prepare("INSERT INTO coursework_sync VALUES(?,?,'pending','attendance-policy-20261011',?) ON CONFLICT(lesson_id,student_key) DO UPDATE SET state='pending',error='attendance-policy-20261011'").run(id,key,new Date().toISOString());
+  const original=globalThis.fetch;let saved;
+  globalThis.fetch=async(url,options={})=>{if(url.endsWith('/settings.json'))return new Response(JSON.stringify({attend:3,hw:6,disc:6}));if(url.includes('/students/'))return new Response(JSON.stringify({homeworkExtensions:{[id]:{recordingAttendanceAuto:true,closesAt:'2026-12-17T20:59:59Z'}}}));if(options.method==='PUT'){saved=JSON.parse(options.body);return new Response('{}');}return new Response(JSON.stringify({w1_attend:prior,w1_attendEntered:true,w1_hw:6,w1_disc:4,exam:40}),{headers:{etag:'test-etag'}});};
+  try{await retryPendingCoursework({DB:f.DB},{firebaseAdminToken:async()=>'test'});assert.equal(saved.w1_attend,expected);assert.equal(saved.w1_hw,6);assert.equal(saved.w1_disc,4);assert.equal(saved.exam,40);assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM attendance_reflections').get().n,0);}finally{globalThis.fetch=original;}
+ }
+});
