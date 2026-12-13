@@ -1,3 +1,4 @@
+import {combinedEvidenceAttendance} from './combined-evidence-attendance.js';
 import '../../productivity-ledger.js';
 import '../../student-account-policy.js';
 import '../../academic-policy.js';
@@ -222,10 +223,10 @@ async function synchronize(env, ctx, l, studentKey, actor, attendanceOnly=false)
         current ||
         (await (await serviceFetch(env, ctx, `grades/${legacy}`)).json()) ||
         {};
-      if(attendanceOnly&&['automatic-zoom-attendance','automatic-recording-watch'].includes(attendance?.approved_by)&&previous[`w${l.week}_attendProvisional`]!==true&&(previous[`w${l.week}_attendEntered`]===true||Number(previous[`w${l.week}_attend`])>0)){
+      if(!(l.subject_key==='off_5zwxxi_course_18'&&Number(l.week)===3)&&attendanceOnly&&['automatic-zoom-attendance','automatic-recording-watch'].includes(attendance?.approved_by)&&previous[`w${l.week}_attendProvisional`]!==true&&(previous[`w${l.week}_attendEntered`]===true||Number(previous[`w${l.week}_attend`])>0)){
         await env.DB.prepare("UPDATE coursework_sync SET state='synced',error='MANUAL_ATTENDANCE_PROTECTED',updated_at=? WHERE lesson_id=? AND student_key=?").bind(now,l.id,studentKey).run();return true;
       }
-      const payload = {
+      let payload = {
         ...previous,
         ...fields,
         studentKey,
@@ -238,6 +239,7 @@ async function synchronize(env, ctx, l, studentKey, actor, attendanceOnly=false)
       if((attendance||(best?.score!=null&&reflection?.score!=null))&&fields[`w${l.week}_attend`]!=null)payload[`w${l.week}_attendProvisional`]=false;
       const attendanceValue=payload[`w${l.week}_attend`];
       if(attendanceValue!=null)payload[`w${l.week}_attendNote`]=Number(attendanceValue)<maxAttend?(usesRecordingWatch(l)?'يمكنك متابعة التسجيل داخل المنصة حتى تصل إلى 80% للحصول على درجة الحضور الكاملة.':'يرجى استكمال متطلبات الحضور المسجل المعتمدة للفصل.') :'';
+      payload=combinedEvidenceAttendance(l,previous,payload);
       const token = await ctx.firebaseAdminToken(env),
         write = await fetch(`${dbUrl}/grades/${key}.json`, {
           method: "PUT",
