@@ -25,6 +25,8 @@
     const plan=resolvePlan(student,packages),limit=semesterLimit(plan),batch=normalize(student?.batch);
     if(!limit||!batch)return false;
     const batchTerms=Object.values(semesters).filter(term=>(term.batches||[]).some(b=>normalize(b)===batch));
+    const latestTerm=[...batchTerms].sort((a,b)=>String(b.endDate||b.startDate||'').localeCompare(String(a.endDate||a.startDate||'')))[0];
+    if(latestTerm?.graduationProjectEnabled===false)return false;
     // A published current/upcoming academic term always takes precedence over
     // graduation-project inference. Historical/contaminated archive records
     // must never hide a student's newly approved courses or timetable.
