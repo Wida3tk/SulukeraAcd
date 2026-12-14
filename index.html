@@ -581,6 +581,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
       <div class="page" id="page-professionalprogram"><div id="professionalProgramAdminContent"><div class="card card-accent"><div class="card-title">🚀 محتوى البرامج المباشرة</div><div class="alert alert-info">جاري تحميل إعدادات البرنامج...</div></div></div></div>
       <div class="page" id="page-professionalstudents"><div id="professionalStudentsAdminContent"><div class="card card-accent"><div class="card-title">👥 طلاب البرامج المباشرة</div><div class="alert alert-info">جاري تحميل القائمة...</div></div></div></div>
       <div class="page" id="page-professionalprogress"><div id="professionalProgressAdminContent"><div class="card card-accent"><div class="card-title">📊 تقدم المتدربين</div><div class="alert alert-info">جاري تحميل بيانات المتابعة...</div></div></div></div>
+      <div class="page" id="page-ethraa"><div id="ethraaAdminContent"></div></div>
       <div class="page" id="page-graduationprojects"><div id="graduationProjectsAdminContent"><div class="card card-accent"><div class="card-title">🎓 مشاريع التخرج</div><div class="alert alert-info">جاري تحميل المشاريع...</div></div></div></div>
       <div class="page" id="page-coursework"><div id="academicCourseworkContent"></div></div>
       <div class="page" id="page-discussionreview"><div id="adminDiscussionContent"></div></div>
@@ -2734,7 +2735,8 @@ const adminNavGroups=[
     {id:'students',icon:'👩‍🎓',label:'قائمة الطلاب'},
     {id:'cards',icon:'🪪',label:'بطاقات الطلاب'},
     {id:'studentpreview',icon:'👁️',label:'معاينة تجربة الطالب'},
-    {id:'certificates',icon:'📄',label:'الإفادات التجريبية'}
+    {id:'certificates',icon:'📄',label:'الإفادات التجريبية'},
+    {id:'ethraa',icon:'💎',label:'إثراء للخريجين'}
   ]},
   {id:'performance',icon:'📊',label:'الأداء',items:[
     {id:'performance',icon:'📊',label:'الأداء والتقدم'},
@@ -2805,7 +2807,7 @@ const pageTitles={
   discussionreview:'رصد المناقشات',
   performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة الطلاب',academicadvisor:'المرشد الأكاديمي',
   'student-profile':'سجل الطالب',cards:'بطاقات الطلاب',users:'المحاضرون والمستخدمون',
-  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'الساعات الإنتاجية للمحاضرين',
+  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', ethraa:'إثراء للخريجين', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'الساعات الإنتاجية للمحاضرين',
   settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات التجريبية',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
 };
 function navTo(pageId, el) {
@@ -2870,6 +2872,7 @@ function refreshPage(p) {
   if (p==='professionalteaching') renderProfessionalTeachingDashboard();
   if (p==='batchplans') renderBatchPlansPage();
   if (p==='graduationprojects') renderGraduationProjectsAdmin();
+  if (p==='ethraa') renderEthraaAdmin();
   if (p==='schedule') renderScheduleAdmin();
   if (p==='exams') renderExamSchedulesAdmin();
   if (p==='coursework')renderAcademicCoursework();
@@ -8914,6 +8917,10 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-workspace">
 <script src="graduation-project-admin.js?v=20261021-workspace"></script>
 <script src="graduation-supervision.js?v=20261021-navigation"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="ethraa.css?v=20261215">
+<script src="ethraa-model.js?v=20261215"></script>
+<script src="ethraa-admin.js?v=20261215"></script>
 <link rel="stylesheet" href="professional-recording.css?v=20261013">
 <script src="professional-recording-policy.js?v=20261013"></script>
 <script src="professional-recording-ui.js?v=20261125-background-listening"></script>

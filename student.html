@@ -825,6 +825,7 @@ async function changeMyPassword(){
 async function doLogout(){
   if(typeof recordingStopPlayer==='function'){closeProfessionalViewer();recordingStudentData={assignments:[],progress:[]};}
   gpCloseMeetingNotice(true);
+  if(typeof ethraaState!=='undefined'){clearInterval(ethTick.timer);Object.assign(ethraaState,{data:null,view:'home',flow:null,editDate:false,winForm:false,filter:'all',session:null});}
   closeExamScheduleNotice();
   examScheduleNoticeUser=null;
   closeStudentEvaluationReminder(true);
@@ -994,6 +995,7 @@ function showStudentView(){
   switchAppTab(professionalOnly?'professional':'home',document.querySelector('#appTabs .app-tab'));
 	  refreshSecureExamGrades();
   void loadGraduationMeetingNotice();
+  if(!professionalOnly)void ethraaInitTab();
   showExamScheduleNotice();
 }
 
@@ -2098,6 +2100,7 @@ function renderStudentPortalTab(tab){
   if(tab==='account') return renderStudentAccountTab();
   if(tab==='exams') return renderStudentExamsTab();
   if(tab==='graduation-project') return renderStudentGraduationProject();
+  if(tab==='ethraa') return renderStudentEthraa();
 }
 
 async function downloadStudentGraduationFile(id,name){try{const response=await fetch(`${EXAM_API_BASE}/graduation-project-files/${id}`,{headers:{Authorization:'Bearer '+await firebase.auth().currentUser.getIdToken()}});if(!response.ok)throw new Error();const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{toast('⚠️ تعذر فتح الملف')}}
@@ -3171,6 +3174,10 @@ window.addEventListener('load', initFB);
 <link rel="stylesheet" href="graduation-project.css?v=20261018-groups">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-project-ui.js?v=20261018-recordings"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="ethraa.css?v=20261215">
+<script src="ethraa-model.js?v=20261215"></script>
+<script src="ethraa-ui.js?v=20261215"></script>
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-supervision">
 <script src="graduation-supervision.js?v=20261021-navigation"></script>
 <link rel="stylesheet" href="professional-recording.css?v=20261013">
