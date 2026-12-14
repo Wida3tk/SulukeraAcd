@@ -33,13 +33,13 @@ body.cinema{--cin-bg:#060E24;--cin-panel:#131D3B;--cin-line:#1C2747;--cin-raise:
 
 /* pages owned by the cinema are full width; every other page keeps its cards on a warm sheet */
 .cinema .content{max-width:none}
-.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) .content{padding:0!important;max-width:none!important}
-.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) #mainContent[style*="block"]{display:flex!important;flex-direction:column}
-.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) #mainContent,.cin-sheet{--bg:#EFE7D8;--border:#DDD2BE;--dark:#0A1330;--primary:#1733C4;--muted:#5A5F70;background:#F8F3E9;color:var(--text);border-radius:20px}
-.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) #mainContent{max-width:1140px;margin:12px auto 32px;padding:clamp(14px,2.4vw,28px)}
-@media(max-width:1180px){.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) #mainContent{margin-inline:10px}}
+.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) .content{padding:0!important;max-width:none!important}
+.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) #mainContent[style*="block"]{display:flex!important;flex-direction:column}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) #mainContent,.cin-sheet{--bg:#EFE7D8;--border:#DDD2BE;--dark:#0A1330;--primary:#1733C4;--muted:#5A5F70;background:#F8F3E9;color:var(--text);border-radius:20px}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) #mainContent{max-width:1140px;margin:12px auto 32px;padding:clamp(14px,2.4vw,28px)}
+@media(max-width:1180px){.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) #mainContent{margin-inline:10px}}
 .cinema #mainContent>.card{margin-inline:var(--cin-pad);color:var(--text)}
-.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) #mainContent>.card{margin-inline:0}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) #mainContent>.card{margin-inline:0}
 .cinema #mainContent>:is(.cw-assignment-page,.cw-answer-review){margin:12px var(--cin-pad) 32px}
 
 /* notices written by other scripts: urgent ones above the hero, the rest right under it */
@@ -49,7 +49,7 @@ body.cinema{--cin-bg:#060E24;--cin-panel:#131D3B;--cin-line:#1C2747;--cin-raise:
 .cinema[data-cin=home] #mainContent>:is([data-january-term-notice],[data-graduation-december-note],[data-december-exam-notice]){order:1;margin-block:14px 0!important;padding:18px 20px!important;border:1px solid var(--cin-raise)!important;border-radius:16px!important;background:var(--cin-panel)!important;color:var(--cin-ivory)!important;box-shadow:none!important}
 .cinema[data-cin=home] [data-january-term-notice]>strong:nth-of-type(2){background:var(--cin-raise)!important;color:#fff!important}
 .cinema [data-december-exam-notice] :is(th,td){background:none!important;color:inherit!important;border-color:var(--cin-raise)!important;text-align:right;padding:8px 0}
-.cinema:is([data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates]) [data-december-exam-notice]{display:none}
+.cinema:is([data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more],[data-cin=professional],[data-cin=professional-guide],[data-cin=pro-dates],[data-cin=ethraa]) [data-december-exam-notice]{display:none}
 
 /* type */
 .cinema :is(.cin-hero,.cin-rest,.cin-page) :is(h1,h2),.cin-average h1{font-family:ThmanyahDisplay,ThmanyahSans,Tahoma,sans-serif;font-weight:700;text-wrap:balance}

@@ -15,6 +15,7 @@ import {handleAcademicRecordingMedia} from './academic-recording-media.js';
 import {runAttendanceSync,attendanceSchema,approveAttendanceAlias,attendanceEligibleStudents,savedAttendanceNames} from './zoom-attendance-sync.js';
 import {discoverNightlyRecordings,processNightlyRecordingQueue,nightlyRecordingSchema} from './nightly-recording-sync.js';
 import { handleLecturerSurvey } from "./lecturer-survey.js";
+import {handleEthraa} from './ethraa.js';
 import {handleStudentPreview} from './student-preview.js';
 import {handleEmailCampaigns} from './email-campaigns.js';
 import {handleLetters,verifyLetter} from './letters.js';
@@ -1238,6 +1239,8 @@ export default {
         const reviews=(await env.DB.prepare("SELECT d.lesson_id,d.student_key,d.reviewed_by,d.reviewed_at,d.score,'discussion' AS kind,l.subject_key,l.week FROM academic_discussions d JOIN course_lessons l ON l.id=d.lesson_id WHERE d.reviewed_at IS NOT NULL UNION ALL SELECT r.lesson_id,r.student_key,r.reviewed_by,r.reviewed_at,r.score,'reflection' AS kind,l.subject_key,l.week FROM attendance_reflections r JOIN course_lessons l ON l.id=r.lesson_id WHERE r.reviewed_at IS NOT NULL ORDER BY reviewed_at DESC").all()).results;
         const response=reply(request,{logins,loginAvailable,lessons,reviews});response.headers.set('Cache-Control','private, no-store');return response;
       }
+      const ethraa=await handleEthraa(request,env,auth,path,{firebaseRead});
+      if(ethraa){const response=reply(request,ethraa.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const lecturerSurvey=await handleLecturerSurvey(request,env,auth,path,{firebaseRead});
       if(lecturerSurvey){const response=reply(request,lecturerSurvey.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const emailCampaign=await handleEmailCampaigns(request,env,auth,path,{firebaseRead});

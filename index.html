@@ -586,6 +586,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
       <div class="page" id="page-professionalprogram"><div id="professionalProgramAdminContent"><div class="card card-accent"><div class="card-title">محتوى البرامج المباشرة</div><div class="alert alert-info">جاري تحميل إعدادات البرنامج...</div></div></div></div>
       <div class="page" id="page-professionalstudents"><div id="professionalStudentsAdminContent"><div class="card card-accent"><div class="card-title">متدربو البرنامج</div><div class="alert alert-info">جاري تحميل القائمة...</div></div></div></div>
       <div class="page" id="page-professionalprogress"><div id="professionalProgressAdminContent"><div class="card card-accent"><div class="card-title">الحضور والتسجيلات</div><div class="alert alert-info">جاري تحميل بيانات المتابعة...</div></div></div></div>
+      <div class="page" id="page-ethraa"><div id="ethraaAdminContent"></div></div>
       <div class="page" id="page-graduationprojects"><div id="graduationProjectsAdminContent"><div class="card card-accent"><div class="card-title">مشاريع التخرج</div><div class="alert alert-info">جاري تحميل المشاريع...</div></div></div></div>
       <div class="page" id="page-coursework"><div id="academicCourseworkContent"></div></div>
       <div class="page" id="page-discussionreview"><div id="adminDiscussionContent"></div></div>
@@ -2685,6 +2686,7 @@ const adminNavGroups=[
   {id:'students',icon:'👩‍🎓',label:'المتدربون',items:[
     {id:'students',icon:'👩‍🎓',label:'سجلات المتدربين',tabs:[{id:'students',label:'القائمة'},{id:'cards',label:'البطاقات'},{id:'reports',label:'كشوف الدرجات'},{id:'studentpreview',label:'معاينة صفحة المتدرب'}]},
     {id:'certificates',icon:'📄',label:'الإفادات والخطابات'},
+    {id:'ethraa',icon:'🎓',label:'إثراء للخريجين'},
     {id:'whatsappmessages',icon:'💬',label:'المراسلات',tabs:[{id:'whatsappmessages',label:'رسائل واتساب'},{id:'emailcampaigns',label:'الحملات البريدية'}]}
   ]},
   {id:'professional',icon:'🚀',label:'البرنامج المهني',items:[
@@ -2748,7 +2750,7 @@ const pageTitles={
   discussionreview:'رصد المناقشات',
   performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة المتدربين',
   'student-profile':'سجل الطالب',cards:'بطاقات المتدربين',users:'المحاضرون والمستخدمون',
-  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'الحضور والتسجيلات', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'ساعات المشرفين',
+  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'الحضور والتسجيلات', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', ethraa:'إثراء للخريجين', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'ساعات المشرفين',
   settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات والخطابات',inquiries:'الاستفسارات',traineefollowup:'متابعة المتدربين',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
 };
 function navTo(pageId, el) {
@@ -2814,6 +2816,7 @@ function refreshPage(p) {
   if (p==='batchplans') renderBatchPlansPage();
   if (p==='cohorts') renderCohortsPage();
   if (p==='graduationprojects') renderGraduationProjectsAdmin();
+  if (p==='ethraa') renderEthraaAdmin();
   if (p==='schedule') renderScheduleAdmin();
   if (p==='exams') renderExamSchedulesAdmin();
   if (p==='coursework')renderAcademicCoursework();
@@ -8506,6 +8509,10 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-workspace">
 <script src="graduation-project-admin.js?v=20261021-workspace"></script>
 <script src="graduation-supervision.js?v=20261021-navigation"></script>
+<link rel="stylesheet" href="ethraa-admin.css?v=20261223">
+<script src="ethraa-model.js?v=20261223"></script>
+<script src="ethraa-kit.js?v=20261223"></script>
+<script src="ethraa-admin.js?v=20261223"></script>
 <link rel="stylesheet" href="professional-recording.css?v=20261013">
 <script src="professional-recording-policy.js?v=20261013"></script>
 <script src="professional-recording-ui.js?v=20270105"></script>

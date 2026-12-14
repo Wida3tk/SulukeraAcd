@@ -6,6 +6,8 @@
   const P=root.SulukeraPosters,TERMS=['','الأول','الثاني','الثالث','الرابع','الخامس','السادس'],DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
   const MAIN=['home','courses','grades','schedule'];
   const OWN=[...MAIN,'achievement','more'];
+  // Graduates in Ethraa have no weekly schedule, so Ethraa takes that place in the bar and the schedule moves to "more".
+  const joined=()=>items.some(i=>i.id==='ethraa'),mainTabs=()=>joined()?['home','courses','grades','ethraa']:MAIN;
   const esc=v=>escapeHtml(v),host=()=>document.getElementById('mainContent');
   let active=false,professional=false,items=[],tab='home',cw=null,cwAt=0,cwUser=null,openCourse=null,openWeek=0,pending=null,tower=null;
 
@@ -71,7 +73,7 @@
 
   /* ---------- small pieces ---------- */
   const icon=p=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-  const ICONS={inquiries:'<path d="M21 12a8 8 0 0 1-11.700 7.100L4 20l1-4.600A8 8 0 1 1 21 12M9.500 10a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .7-1 1.200M12 16h.01"/>',home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',courses:'<path d="M12 6C10 4.700 7 4.500 4 5v13c3-.5 6-.3 8 1 2-1.300 5-1.500 8-1V5c-3-.5-6-.3-8 1zM12 6v13"/>',grades:'<path d="M6 20v-7M12 20V5M18 20v-10"/>',schedule:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',achievement:'<path d="M7 21V4h10v17M4 21h16M10 8h.01M14 8h.01M10 12h.01M14 12h.01M10 16h.01M14 16h.01"/>',exams:'<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',transcript:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',requests:'<path d="M4 5h16v11H9l-5 4z"/>',policies:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',account:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/>','graduation-project':'<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',guide:'<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.500 8.500l-2 5-5 2 2-5z"/>',professional:'<path d="M4 5h16v11H4zM9 20h6M10 8.500l4 2-4 2z"/>',password:'<path d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3"/>',logout:'<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',more:'<path d="M5 7h14M5 12h14M5 17h14"/>'};
+  const ICONS={ethraa:'<path d="M12 3l2.700 5.800 6.300.7-4.700 4.300 1.300 6.200-5.600-3.200L6.400 20l1.300-6.200L3 9.500l6.300-.7z"/>',inquiries:'<path d="M21 12a8 8 0 0 1-11.700 7.100L4 20l1-4.600A8 8 0 1 1 21 12M9.500 10a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .7-1 1.200M12 16h.01"/>',home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',courses:'<path d="M12 6C10 4.700 7 4.500 4 5v13c3-.5 6-.3 8 1 2-1.300 5-1.500 8-1V5c-3-.5-6-.3-8 1zM12 6v13"/>',grades:'<path d="M6 20v-7M12 20V5M18 20v-10"/>',schedule:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',achievement:'<path d="M7 21V4h10v17M4 21h16M10 8h.01M14 8h.01M10 12h.01M14 12h.01M10 16h.01M14 16h.01"/>',exams:'<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',transcript:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',requests:'<path d="M4 5h16v11H9l-5 4z"/>',policies:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',account:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/>','graduation-project':'<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',guide:'<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.500 8.500l-2 5-5 2 2-5z"/>',professional:'<path d="M4 5h16v11H4zM9 20h6M10 8.500l4 2-4 2z"/>',password:'<path d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3"/>',logout:'<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',more:'<path d="M5 7h14M5 12h14M5 17h14"/>'};
   const chevron=icon('<path d="M15 5l-7 7 7 7"/>');
   const button=(text,call,cls='')=>`<button type="button" class="cin-btn ${cls}" onclick="${esc(call)}">${text}</button>`;
   const link=(text,href,cls='')=>`<a class="cin-btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
@@ -86,6 +88,7 @@
   /* ---------- home ---------- */
   function homeHero(list,next){
     const student=currentUser.data,welcome=getStudentWelcomeMessage(student);
+    if(joined()&&!next.length&&!list.some(x=>x.stage==='now'))return hero(null,'مبارك التخرج','استعد لاختبار الرخصة',button('دخول إثراء',"SulukeraCinema.go('ethraa')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
     if(isGraduationProjectStageStudent(student))return hero(null,'أهلًا بك في المرحلة الأخيرة','مشروع التخرج',button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
     const first=next[0];
     if(first){const x=first.course;return hero(x,first.live?'مباشر الآن':`${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00')}`,esc(first.name),joinButton(first)+(x?button('محاضرات المقرر',`SulukeraCinema.course(${arg(x.key)})`,first.link?'':'is-main'):button('جدولي',"SulukeraCinema.go('schedule')")));}
@@ -252,7 +255,7 @@
   const text=label=>String(label).replace(/^[^\p{L}]+/u,'');
   function more(){
     const line=(id,label,call)=>`<button type="button" class="cin-row" onclick="${esc(call||`SulukeraCinema.go('${id}')`)}"><i class="cin-icon">${icon(ICONS[id]||ICONS.more)}</i><span class="cin-row-text"><strong>${label}</strong></span><span class="cin-row-side">${chevron}</span></button>`;
-    const shown=professional?root.SulukeraProgram.nav.map(([id])=>id):MAIN,rest=items.filter(i=>!shown.includes(i.id)),order=['exams','transcript','graduation-project','professional','requests','policies','account'];
+    const shown=professional?root.SulukeraProgram.nav.map(([id])=>id):mainTabs(),rest=items.filter(i=>!shown.includes(i.id)),order=['schedule','exams','transcript','graduation-project','professional','requests','policies','account'];
     rest.sort((a,b)=>(order.indexOf(a.id)+99)%99-(order.indexOf(b.id)+99)%99);
     host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${(professional?[currentUser.data.id,currentUser.data.program||'إدارة السلوك التنظيمي']:[currentUser.data.id,currentUser.data.batch,currentUser.data.planType]).filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${professional?'':line('achievement','إنجازي')}${!professional&&root.SulukeraInquiries?line('inquiries','استفساراتي','SulukeraInquiries.all()'):''}${rest.map(i=>line(i.id,esc(text(i.label)))).join('')}</div><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
   }
@@ -263,12 +266,12 @@
     if(!el){el=document.createElement('nav');el.id='cinNav';el.setAttribute('aria-label','القائمة الرئيسية');document.querySelector('#appScreen .topbar .topbar-logo').after(el);}
     const wide=[['achievement','إنجازي'],...(items.some(i=>i.id==='exams')?[['exams','الاختبارات']]:[])];
     const link=(id,label,cls='')=>`<button type="button" class="${cls}" data-go="${id}" onclick="SulukeraCinema.go('${id}')">${icon(ICONS[id])}<span>${label}</span></button>`;
-    el.innerHTML=professional?root.SulukeraProgram.nav.map(([id,label,name])=>`<button type="button" data-go="${id}" onclick="SulukeraCinema.go('${id}')">${icon(ICONS[name])}<span>${label}</span></button>`).join('')+link('more','المزيد'):[['home','الرئيسية'],['courses','مقرراتي'],['grades','درجاتي'],['schedule','جدولي']].map(([id,label])=>link(id,label)).join('')+wide.map(([id,label])=>link(id,label,'is-wide')).join('')+link('more','المزيد');
+    el.innerHTML=professional?root.SulukeraProgram.nav.map(([id,label,name])=>`<button type="button" data-go="${id}" onclick="SulukeraCinema.go('${id}')">${icon(ICONS[name])}<span>${label}</span></button>`).join('')+link('more','المزيد'):[['home','الرئيسية'],['courses','مقرراتي'],['grades','درجاتي'],joined()?['ethraa','إثراء']:['schedule','جدولي']].map(([id,label])=>link(id,label)).join('')+wide.map(([id,label])=>link(id,label,'is-wide')).join('')+link('more','المزيد');
   }
   function mark(id){
     tab=id;document.body.dataset.cin=id;const nav=document.getElementById('cinNav');if(!nav)return;
     const shown=nav.querySelector(`[data-go="${id}"]`);
-    nav.querySelectorAll('button').forEach(b=>{b.toggleAttribute('data-parent',!shown&&b.dataset.go==='more'||!professional&&!MAIN.includes(id)&&b.dataset.go==='more');if(b===shown)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    nav.querySelectorAll('button').forEach(b=>{b.toggleAttribute('data-parent',!shown&&b.dataset.go==='more'||!professional&&!mainTabs().includes(id)&&b.dataset.go==='more');if(b===shown)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   }
   function go(id){
     if(!active)return;
@@ -291,6 +294,7 @@
     if(cwUsesRecordingWatch(lesson)||new URL(href).hostname==='drive.google.com')void cwOpenRecording(id);else root.open(href,'_blank','noopener');
   }
   function enable(list){items=list;active=true;professional=list[0]?.id==='professional';tower=null;openCourse=null;openWeek=0;if(cwUser!==currentUser){cw=null;cwUser=null;}document.body.classList.add('cinema');nav();mark(list[0].id);}
+  function join(item){if(!active||professional||items.some(i=>i.id===item.id))return;items=[...items,item];nav();mark(tab);if(currentAppTab==='home')home();}
   function disable(){if(!active)return;active=false;cw=null;cwUser=null;items=[];document.body.classList.remove('cinema');delete document.body.dataset.cin;document.getElementById('cinNav')?.remove();}
   const ready=()=>active&&typeof currentUser!=='undefined'&&currentUser?.role==='student';
 
@@ -321,5 +325,5 @@
   for(const name of ['cwSolve','cwReflection','cwViewAnswers'])hook(name,before=>Promise.resolve(before()).then(()=>{if(!host().querySelector('.cin-page,.cin-rest'))root.scrollTo(0,0);}));
   // Pieces reused by the professional programme pages (professional-cinema.js).
   const kit={P,hook,host,esc,arg,url,icon,chevron,button,link,section,row,relative,iso,clean,fmt,count,isProfessional:()=>professional};
-  root.SulukeraCinema={kit,go,course,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
+  root.SulukeraCinema={kit,join,go,course,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
 })(window);

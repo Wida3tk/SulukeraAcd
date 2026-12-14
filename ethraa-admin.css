@@ -1,0 +1,25 @@
+/* إثراء في لوحة الإدارة: نفس اللوحات البيضاء. Reuses .card, .pa-*, .pc-* and .lt-tabs. */
+.eth-admin{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.eth-admin .card,.admin-shell .page .eth-admin .card{margin:0}
+.eth-admin .pa-note{margin:0 0 10px;max-width:75ch}
+.eth-admin .pa-tools{margin:0}.eth-admin .card>.pa-tools{margin-bottom:8px}.eth-admin .pa-tools .card-title{margin:0}
+.eth-kinds{display:flex;gap:4px 20px;flex-wrap:wrap}.eth-kinds button{min-height:42px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--text-muted);font:inherit;font-size:14px;cursor:pointer}.eth-kinds span{font-variant-numeric:tabular-nums}.eth-kinds [aria-current]{border-color:var(--admin-navy);color:var(--text);font-weight:600}
+.eth-line{display:flex;align-items:center;gap:16px;min-height:60px;padding:10px 0;border-top:1px solid #EEF1F6}.card-title+.eth-line{border-top:0}
+.eth-line>span:first-child,.eth-line-main{flex:1;min-width:0}.eth-line-main{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.eth-line-main:hover strong{color:var(--primary)}
+.eth-line strong{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.eth-line small{display:block;color:var(--text-muted);font-size:13px;line-height:1.8;overflow-wrap:anywhere}.eth-line p{margin:4px 0 0;font-size:14px;line-height:1.8}
+.eth-line-actions{display:flex;gap:6px;flex:none}
+.eth-st{flex:none;color:var(--text-muted);font-size:13px}.eth-st.sched{color:#8A5A00}.eth-st.off{color:#B4233A}
+.eth-rate{flex:none;font-variant-numeric:tabular-nums}.eth-rate.low{color:#B4233A}
+.eth-needs{border-color:#EBD9AE!important;background:#FFFBF0}.eth-needs .eth-line{min-height:48px;padding:6px 0;border-color:#EBD9AE}
+.eth-admin-two{display:grid;gap:16px;align-items:start}@media(min-width:1050px){.eth-admin-two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.eth-none{margin:0;padding:18px 0;color:var(--text-muted)}
+.eth-person dl{display:grid;grid-template-columns:repeat(3,96px);gap:8px;margin:0;text-align:center}.eth-person dl div{display:flex;flex-direction:column}.eth-person dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}.eth-person dt{color:var(--text-muted);font-size:12px}.eth-person.is-off strong{color:var(--text-muted)}.eth-person .eth-st{width:110px}
+.eth-grant{display:flex;gap:8px;flex-wrap:wrap}.eth-grant input{flex:0 1 360px}
+.eth-admin :is(.eth-grant input,.eth-admin-search,.eth-admin-textarea,.eth-editor .form-group :is(input,select,textarea),.eth-admin-bulk textarea,.eth-admin-q textarea,.eth-admin-q input:not([type=radio])){min-width:0;min-height:42px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font:inherit;font-size:14px;line-height:1.8}
+.eth-admin :is(.eth-admin-textarea,.eth-editor .form-group :is(input,select,textarea),.eth-admin-bulk textarea,.eth-admin-q textarea){width:100%}.eth-admin-search{width:min(100%,300px)}
+.eth-editor .form-group{margin:14px 0 0}.eth-flags{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:14px;font-size:14px}.eth-flags label{display:flex;align-items:center;gap:8px;min-height:40px}.eth-flags input,.eth-admin-opt input[type=radio]{flex:none;width:18px;height:18px;accent-color:var(--admin-navy)}
+.eth-admin-questions{margin-top:18px}.eth-admin-qhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.eth-admin-qhead>:first-child{margin-inline-end:auto}
+.eth-admin-bulk{margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}.eth-admin-bulk summary{cursor:pointer;font-size:14px;font-weight:600}.eth-admin-bulk pre{margin:8px 0;padding:10px 12px;border-radius:8px;background:#F5F7FB;font:inherit;font-size:13px;line-height:1.9;white-space:pre-wrap}.eth-admin-bulk .btn{margin-top:8px}
+.eth-admin-q{display:grid;gap:8px;padding:16px 0;border-top:1px solid var(--border)}.eth-admin-q>.btn{justify-self:start}.eth-admin-opt{display:flex;align-items:center;gap:8px}.eth-admin-opt input:not([type=radio]){flex:1}
+.eth-admin :is(button,summary,input,select,textarea):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.eth-ask{margin:auto;width:min(92vw,440px);padding:22px;border:1px solid var(--border);border-radius:16px;background:#fff;color:var(--text);font-size:15px;line-height:1.9}.eth-ask::backdrop{background:#0B173680}.eth-ask p{margin:0}.eth-ask div{display:flex;gap:8px;margin-top:18px}.eth-ask button{min-height:42px;padding:0 16px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text);font:inherit;font-size:14px;cursor:pointer}.eth-ask .is-yes{border-color:var(--admin-navy);background:var(--admin-navy);color:#fff}
+@media(max-width:850px){.eth-line{flex-wrap:wrap;gap:6px 12px}.eth-line>span:first-child,.eth-line-main{flex-basis:100%}.eth-person dl{width:100%;grid-template-columns:repeat(3,1fr)}.eth-person .eth-st{width:auto;margin-inline-end:auto}.eth-line-actions{margin-inline-start:auto}.eth-admin :is(input,select,textarea){font-size:16px!important}.eth-admin .pa-tools>.btn{width:100%}}
