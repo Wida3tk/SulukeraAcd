@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إثراء · تصور الشاشة الرئيسية</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{--primary:#0D40FC;--dark:#001442;--neon:#55D7FF;--bg:#f0f4ff;--border:#d0dcf8;--text:#020716;--muted:#4a5580;--light:#8090bb;--success:#1a7a3c}
+*{box-sizing:border-box}body{margin:0;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:var(--bg);color:var(--text)}
+.top{background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:10px 28px}
+.top img{height:34px}.top .user{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--dark);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.tabs{background:#fff;border-bottom:1px solid var(--border);padding:0 28px;display:flex;gap:4px}
+.tabs span{padding:12px 16px;font-size:13px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+.tabs span.on{color:var(--primary);border-bottom-color:var(--primary)}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 24px 40px;display:grid;gap:18px}
+.row{display:grid;gap:18px}.r1{grid-template-columns:1.55fr 1fr}.r2{grid-template-columns:1fr 1fr 1fr}
+.card{background:#fff;border:1px solid var(--border);border-radius:18px;padding:20px}
+h2{font-size:17px;margin:0 0 4px}h3{font-size:15px;margin:0}.muted{color:var(--muted);font-size:13px}
+.ttl{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.ttl a{color:var(--primary);font-size:12px;font-weight:600;text-decoration:none}
+.ic{width:38px;height:38px;border-radius:11px;background:#e8eeff;color:var(--primary);display:grid;place-items:center;font-size:20px;flex:none}
+
+/* member card */
+.member{position:relative;overflow:hidden;background:var(--dark);color:#fff;border-radius:22px;padding:24px 26px;display:flex;flex-direction:column;justify-content:space-between;min-height:250px}
+.member:before{content:'';position:absolute;inset:auto -60px -120px auto;width:300px;height:300px;border-radius:50%;border:44px solid #0D40FC33}
+.member:after{content:'';position:absolute;left:-30px;top:-50px;width:160px;height:160px;border-radius:50%;border:2px solid #55D7FF40}
+.member .head{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--neon);background:#55D7FF1a;border:1px solid #55D7FF40;border-radius:999px;padding:4px 12px}
+.member h1{font-size:24px;margin:14px 0 2px;position:relative;z-index:1}.member .sub{color:#a9b8e0;font-size:13px;position:relative;z-index:1}
+.member .foot{display:grid;grid-template-columns:repeat(3,auto) 1fr;gap:26px;align-items:end;position:relative;z-index:1;margin-top:22px}
+.member .k small{display:block;color:#a9b8e0;font-size:11px}.member .k b{font-size:20px}
+.lvl{justify-self:end;min-width:200px}.lvl small{color:#a9b8e0;font-size:11px;display:flex;justify-content:space-between}
+.bar{height:7px;border-radius:9px;background:#ffffff1f;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--neon);border-radius:9px}
+.mono{font-family:ui-monospace,monospace;letter-spacing:2px;font-size:12px;color:#7f8fc0}
+
+/* exam countdown */
+.count{display:flex;flex-direction:column;gap:14px}
+.days{display:flex;align-items:baseline;gap:8px}.days b{font-size:46px;line-height:1;color:var(--dark)}.days span{color:var(--muted);font-size:14px}
+.ready{display:flex;align-items:center;gap:14px}
+.gauge{position:relative;width:100%;height:12px;border-radius:9px;background:#e8eeff}
+.gauge i{position:absolute;inset:0 0 0 auto;width:72%;border-radius:9px;background:var(--primary)}
+.gauge em{position:absolute;top:-6px;right:85%;width:2px;height:24px;background:var(--success)}
+.scale{display:flex;justify-content:space-between;font-size:11px;color:var(--light);margin-top:6px}
+.domains{display:grid;gap:8px}.dm{display:grid;grid-template-columns:110px 1fr 36px;gap:10px;align-items:center;font-size:12px}
+.dm div{height:6px;border-radius:9px;background:#eef2fb;overflow:hidden}.dm i{display:block;height:100%;border-radius:9px;background:var(--dark)}
+.dm i.low{background:#e0703c}
+
+/* daily dose */
+.dose{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:22px;padding:22px 26px;position:relative;overflow:hidden}
+.dose:before{content:'';position:absolute;right:0;top:0;bottom:0;width:6px;background:var(--primary)}
+.dose h2{font-size:20px}
+.steps{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600}
+.step i{color:var(--primary);font-size:18px}.step.done{background:#ecf8f0;border-color:#bfe5cc;color:var(--success)}.step.done i{color:var(--success)}
+.go{background:var(--primary);color:#fff;border:0;border-radius:14px;padding:16px 26px;font-family:inherit;font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.week{display:flex;gap:8px;margin-top:14px;align-items:center}
+.week span{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:11px;font-weight:600;background:#eef2fb;color:var(--light)}
+.week span.on{background:var(--dark);color:var(--neon)}.week span.today{outline:2px solid var(--primary);outline-offset:2px;background:#fff;color:var(--primary)}
+.week small{margin-inline-start:6px;color:var(--muted);font-size:12px}
+
+/* journey */
+.journey svg{width:100%;height:150px;display:block}
+.st text{font-family:'IBM Plex Sans Arabic';font-size:12px;fill:#4a5580;text-anchor:middle}
+.st text.b{font-weight:700;fill:#020716}
+
+/* lists */
+.item{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #eef2fb}.item:first-of-type{border-top:0}
+.thumb{width:74px;height:46px;border-radius:10px;background:var(--dark);display:grid;place-items:center;color:var(--neon);font-size:18px;flex:none;position:relative;overflow:hidden}
+.thumb:after{content:'';position:absolute;bottom:0;right:0;height:3px;width:var(--p,0%);background:var(--neon)}
+.item h3{font-size:13px}.item small{color:var(--muted);font-size:12px}
+.pill{font-size:11px;font-weight:600;border-radius:999px;padding:3px 10px;background:#e8eeff;color:var(--primary)}
+.pill.new{background:#fff3d6;color:#8a5a00}
+
+/* wall of fame */
+.fame{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hero{border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.hero .who{display:flex;gap:10px;align-items:center}
+.hero .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;background:var(--primary);position:relative}
+.hero .av:after{content:'';position:absolute;bottom:-2px;left:-2px;width:16px;height:16px;border-radius:50%;background:var(--success);border:2px solid #fff}
+.hero p{margin:0;font-size:12.5px;line-height:1.8;color:#2b3a5e}
+.hero .lic{font-size:11px;font-weight:700;color:var(--success);display:flex;align-items:center;gap:4px}
+.note{max-width:1180px;margin:0 auto 30px;padding:0 24px;color:var(--light);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="top"><img src="assets/sulukera-logo.png" alt="سلوكيرا"><div class="user">ريم القفاري<div class="avatar">ر</div></div></div>
+<div class="tabs"><span>الرئيسية</span><span>مقرراتي</span><span>درجاتي</span><span>كشف الدرجات</span><span class="on">إثراء</span><span>طلباتي</span><span>حسابي</span></div>
+
+<div class="wrap">
+  <div class="row r1">
+    <div class="member">
+      <div class="head"><span class="badge"><i class="ti ti-diamond"></i> عضو إثراء</span><span class="mono">ETH · 0074</span></div>
+      <div><h1>ريم القفاري</h1><div class="sub">خريجة QASP-S · الدفعة Q1 · عضو منذ نوفمبر 2026</div></div>
+      <div class="foot">
+        <div class="k"><small>أيام متتالية</small><b>12</b></div>
+        <div class="k"><small>اختبارات تجريبية</small><b>7</b></div>
+        <div class="k"><small>بطاقات متقنة</small><b>64</b></div>
+        <div class="lvl"><small><span>المستوى 3 · متمكّن</span><span>540 / 800</span></small><div class="bar"><i style="width:67%"></i></div></div>
+      </div>
+    </div>
+    <div class="card count">
+      <div class="ttl" style="margin:0"><h2>اختبار الرخصة</h2><a href="#">تعديل الموعد</a></div>
+      <div class="days"><b>42</b><span>يومًا على اختبارك · 25 يناير</span></div>
+      <div>
+        <div class="ready"><strong style="font-size:13px">جاهزيتك 72%</strong><span class="muted">هدفك 85%</span></div>
+        <div class="gauge" style="margin-top:8px"><i></i><em title="الهدف"></em></div>
+        <div class="scale"><span>بداية</span><span>في الطريق</span><span>قريب</span><span>جاهز</span></div>
+      </div>
+      <div class="domains">
+        <div class="dm"><span>القياس</span><div><i style="width:84%"></i></div><b>84%</b></div>
+        <div class="dm"><span>المبادئ</span><div><i style="width:76%"></i></div><b>76%</b></div>
+        <div class="dm"><span>الأخلاقيات</span><div><i class="low" style="width:58%"></i></div><b>58%</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dose">
+    <div>
+      <span class="muted">الاثنين 14 ديسمبر</span>
+      <h2>جرعة اليوم · 8 دقائق</h2>
+      <div class="muted">مختارة لك من المجالات اللي تحتاج تركيز: الأخلاقيات والمبادئ</div>
+      <div class="steps">
+        <span class="step done"><i class="ti ti-circle-check"></i> سؤال اليوم</span>
+        <span class="step"><i class="ti ti-cards"></i> 5 بطاقات للمراجعة</span>
+        <span class="step"><i class="ti ti-help-circle"></i> سؤالان في الأخلاقيات</span>
+        <span class="step"><i class="ti ti-bulb"></i> نصيحة من خريجة</span>
+      </div>
+      <div class="week"><span class="on">س</span><span class="on">ح</span><span class="on">ن</span><span class="today">ث</span><span>ر</span><span>خ</span><span>ج</span><small>12 يومًا متتالية، لا تقطع السلسلة</small></div>
+    </div>
+    <button class="go">ابدأ الجرعة <i class="ti ti-arrow-left"></i></button>
+  </div>
+
+  <div class="card journey">
+    <div class="ttl"><h2>طريقك إلى الرخصة</h2><span class="muted">المحطة 3 من 5</span></div>
+    <svg viewBox="0 0 1100 150" preserveAspectRatio="xMidYMid meet" aria-label="خريطة الطريق">
+      <path d="M1050 75 C 930 20, 860 130, 760 75 S 560 20, 470 75 S 270 130, 170 75 S 80 40, 50 75" fill="none" stroke="#d0dcf8" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+      <path d="M1050 75 C 930 20, 860 130, 760 75 S 560 20, 470 75" fill="none" stroke="#0D40FC" stroke-width="6" stroke-linecap="round"/>
+      <g class="st"><circle cx="1050" cy="75" r="18" fill="#001442"/><text x="1050" y="80" style="fill:#55D7FF;font-size:13px">✓</text><text class="b" x="1050" y="122">الجلسات المسجلة</text><text x="1050" y="138">مكتملة</text></g>
+      <g class="st"><circle cx="760" cy="75" r="18" fill="#001442"/><text x="760" y="80" style="fill:#55D7FF;font-size:13px">✓</text><text class="b" x="760" y="122">بطاقات المراجعة</text><text x="760" y="138">64 / 90 متقنة</text></g>
+      <g class="st"><circle cx="470" cy="75" r="24" fill="#fff" stroke="#0D40FC" stroke-width="4"/><circle cx="470" cy="75" r="10" fill="#0D40FC"/><text class="b" x="470" y="128">الاختبارات التجريبية</text><text x="470" y="144">3 محاولات فوق 80% مطلوبة · أنجزتِ 1</text></g>
+      <g class="st"><circle cx="170" cy="75" r="16" fill="#eef2fb" stroke="#d0dcf8" stroke-width="2"/><text class="b" x="170" y="122">التقديم على الاختبار</text></g>
+      <g class="st"><circle cx="50" cy="75" r="16" fill="#eef2fb" stroke="#d0dcf8" stroke-width="2"/><text x="50" y="80" style="font-size:14px">★</text><text class="b" x="50" y="122">الرخصة</text></g>
+    </svg>
+  </div>
+
+  <div class="row r2">
+    <div class="card">
+      <div class="ttl"><h2>تابعي من حيث توقفتِ</h2><a href="#">كل الجلسات</a></div>
+      <div class="item"><div class="thumb" style="--p:60%"><i class="ti ti-player-play"></i></div><div><h3>الجلسة الرابعة · القياس</h3><small>د. رحاب الزاير · بقي 22 دقيقة</small></div></div>
+      <div class="item"><div class="thumb"><i class="ti ti-player-play"></i></div><div><h3>الجلسة الخامسة · التقييم</h3><small>55 دقيقة · مع العرض</small></div></div>
+    </div>
+    <div class="card">
+      <div class="ttl"><h2>الاختبارات التجريبية</h2><a href="#">الكل</a></div>
+      <div class="item"><div class="ic"><i class="ti ti-target-arrow"></i></div><div style="flex:1"><h3>Mock Exam · ديسمبر 2</h3><small>40 سؤالًا · 60 دقيقة</small></div><span class="pill new">جديد</span></div>
+      <div class="item"><div class="ic"><i class="ti ti-target-arrow"></i></div><div style="flex:1"><h3>Mock Exam · ديسمبر 1</h3><small>أفضل نتيجة 82%</small></div><span class="pill">إعادة</span></div>
+    </div>
+    <div class="card">
+      <div class="ttl"><h2>من فريق إثراء</h2><a href="#">كل الإعلانات</a></div>
+      <div class="item"><div class="ic"><i class="ti ti-speakerphone"></i></div><div><h3>جلسة مراجعة مباشرة الخميس</h3><small>8 مساءً · مع د. رحاب</small></div></div>
+      <div class="item"><div class="ic"><i class="ti ti-bulb"></i></div><div><h3>كيف تقسّمين الأسابيع الأخيرة؟</h3><small>نصيحة · قبل يومين</small></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ttl"><h2>جدار الناجحين</h2><span class="muted">خريجات سلوكيرا اللي حصلوا على الرخصة</span></div>
+    <div class="fame">
+      <div class="hero"><div class="who"><div class="av">ن</div><div><h3>نورة (مثال)</h3><span class="lic"><i class="ti ti-rosette-discount-check"></i> QASP-S · 2024</span></div></div><p>«حليت اختبار تجريبي كل أسبوع، وراجعت التفسيرات أكثر من الأسئلة نفسها.»</p></div>
+      <div class="hero"><div class="who"><div class="av" style="background:#001442">ه</div><div><h3>هيا (مثال)</h3><span class="lic"><i class="ti ti-rosette-discount-check"></i> QBA · 2025</span></div></div><p>«البطاقات اليومية هي اللي ثبّتت المصطلحات عندي.»</p></div>
+      <div class="hero"><div class="who"><div class="av" style="background:#3a64ff">ل</div><div><h3>لمى (مثال)</h3><span class="lic"><i class="ti ti-rosette-discount-check"></i> QASP-S · 2025</span></div></div><p>«لا تأجلي الاختبار، حددي الموعد وخلّي الخطة تمشي عليه.»</p></div>
+    </div>
+  </div>
+</div>
+<p class="note">تصور مبدئي ببيانات تجريبية · ليس تنفيذًا</p>
+</body>
+</html>
