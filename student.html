@@ -3191,5 +3191,29 @@ window.addEventListener('load', initFB);
 <script src="graduation-december-note.js?v=20261213-highlight"></script>
 <script src="january-term-notice.js?v=20261220"></script>
 <script src="pending-exam-notice.js?v=20261220"></script>
+<script>
+(()=>{
+ const home=window.renderStudentHomeTab;
+ let epoch=0;
+ window.renderStudentHomeTab=function(...args){
+  const result=home.apply(this,args),user=currentUser,key=user?.fbKey,host=document.getElementById('mainContent'),id=++epoch;
+  if(user?.role==='student'&&key&&host){
+   const show=n=>{
+    if(epoch!==id||currentUser!==user||currentAppTab!=='home'||typeof activeSecureAttempt!=='undefined'&&activeSecureAttempt||!n?.title||!n.body||!(Date.parse(n.deadline)>Date.now()))return;
+    const box=document.createElement('aside');
+    box.setAttribute('role','note');
+    box.style.cssText='background:#fff3cd;border:2px solid #d97706;border-radius:16px;padding:20px;color:#78350f;line-height:1.9;margin-bottom:18px';
+    const title=document.createElement('strong'),text=document.createElement('p'),button=document.createElement('button');
+    title.style.fontSize='20px';title.textContent=n.title;text.textContent=n.body;
+    button.type='button';button.className='btn btn-primary';button.textContent='فتح مقرراتي';
+    button.onclick=()=>switchAppTab('courses',getAppTabButtonById('courses'));
+    box.append(title,text,button);host.prepend(box);
+   };
+   firebase.database().ref('students/'+key+'/courseworkReminder').once('value').then(s=>show(s.val()),()=>show(user.data?.courseworkReminder));
+  }
+  return result;
+ };
+})();
+</script>
 </body>
 </html>
