@@ -141,7 +141,7 @@
         <span class="co-card-top"><strong>${esc(row.batch)}</strong>${badge(row.state)}</span>
         ${KNOWN_LABELS[String(row.batch).toUpperCase()]?`<small>${KNOWN_LABELS[String(row.batch).toUpperCase()]}</small>`:''}
         <span class="co-line">${row.current?`الفصل ${TERM_NAMES[row.current.no]||row.current.no}، ${row.current.state==='now'?`ينتهي ${fmt(row.current.endDate)}`:`يبدأ ${fmt(row.current.startDate)}`}`:row.state==='done'?'انتهت كل الفصول المحددة':'لم تُحدد تواريخ الفصول'}</span>
-        <span class="co-line">${trainees(row.list.length)}${row.list.length?`: ${[qba?`${qba} QBA`:'',qasp?`${qasp} QASP-S`:''].filter(Boolean).join('، ')||'بلا مسار'}`:''}</span>
+        <span class="co-line">${trainees(row.list.length)}${row.list.length?` (${[qba?`<bdi>QBA: ${qba}</bdi>`:'',qasp?`<bdi>QASP-S: ${qasp}</bdi>`:''].filter(Boolean).join('، ')||'بلا مسار'})`:''}</span>
         <span class="co-need ${row.needs.length?'':'is-ok'}">${row.needs.length?`${row.needs.length===1?'أمر واحد يحتاج':row.needs.length+' أمور تحتاج'} متابعة`:'لا شيء ناقص الآن'}</span>
       </button>`;}).join('')}</div>`:'<div class="co-empty">لا توجد دفعات بعد. ابدئي بـ«دفعة جديدة».</div>'}
     ${lessonError?`<p class="co-note">تعذر فحص المحاضرات والتسجيلات: ${esc(lessonError)}</p>`:''}`;
