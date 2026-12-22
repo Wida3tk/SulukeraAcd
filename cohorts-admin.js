@@ -122,6 +122,8 @@
       if(noLecturer.length)list.push(`${title}: ${noLecturer.map(item=>item.name).join('، ')} — بلا محاضر`);
       const slots=term.items.map(item=>({item,slot:slotOf(item._fbKey)})),names=rows=>rows.map(row=>row.item.name).join('، ');
       const noTime=slots.filter(row=>!row.slot),noLink=slots.filter(row=>row.slot&&!meetingId(row.slot.room));
+      const exams=Object.values(examSchedulesData||{}),noExam=term.items.filter(item=>!exams.some(exam=>exam.subjectKey===item._fbKey));
+      if(noExam.length)list.push(`${title}: ${noExam.map(item=>item.name).join('، ')} — بلا موعد اختبار`);
       if(noTime.length)list.push(`${title}: ${names(noTime)} — بلا موعد في الجدول`);
       if(noLink.length)list.push(`${title}: ${names(noLink)} — بلا رابط Zoom صحيح`);
       const renamed=slots.filter(row=>row.slot&&row.item.lecturerUserId&&row.slot.lecturer!==getLecturerName(row.item.lecturerUserId));
@@ -243,12 +245,33 @@
     return subjects.filter(s=>s.courseKey===courseKey&&!sameBatchName(s.batch,batch)&&lessonsOf(s._fbKey).length)
       .sort((a,b)=>Math.max(...lessonsOf(b._fbKey).map(l=>Date.parse(l.opens_at)||0))-Math.max(...lessonsOf(a._fbKey).map(l=>Date.parse(l.opens_at)||0)))[0]||null;
   }
+  const examOf=subjectKey=>Object.entries(examSchedulesData||{}).map(([key,exam])=>({key,...exam})).filter(exam=>exam.subjectKey===subjectKey).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0]||null;
+  function examProblem(row,startDate,endDate,old){
+    if(!row.examDate)return old?`لحذف موعد اختبار «${row.name}» استخدم صفحة «الاختبارات»`:'';
+    if(old&&old.date===row.examDate&&String(old.startTime).slice(0,5)===row.examStart&&String(old.endTime).slice(0,5)===row.examEnd)return '';
+    if(row.examDate<startDate||row.examDate>endDate)return `تاريخ اختبار «${row.name}» خارج تواريخ الفصل`;
+    if(!row.examStart||!row.examEnd||row.examEnd<=row.examStart)return `وقت اختبار «${row.name}» غير مكتمل أو نهايته قبل بدايته`;
+    return '';
+  }
+  // Writes only what changed; an exam that already has questions keeps its key, so they stay attached.
+  function examUpdates(rows,batch,termNo,lecturerOf,now=new Date().toISOString()){
+    const updates={};
+    rows.filter(row=>row.examDate).forEach(row=>{
+      const old=examOf(row.key);
+      if(old&&old.date===row.examDate&&String(old.startTime).slice(0,5)===row.examStart&&String(old.endTime).slice(0,5)===row.examEnd)return;
+      const path=`examSchedules/${old?.key||'exam_'+row.key}`,subject=subjects.find(s=>s._fbKey===row.key)||{};
+      const values={date:row.examDate,startTime:row.examStart,endTime:row.examEnd,updatedAt:now,...(old?{}:{batch,subjectKey:row.key,courseKey:subject.courseKey||'',subjectName:row.name,lecturerName:lecturerOf(row.key)||'',termLabel:`الفصل ${TERM_NAMES[termNo]||termNo}`,published:true,source:'cohort',createdAt:now})};
+      Object.entries(values).forEach(([field,value])=>{updates[`${path}/${field}`]=value;});
+    });
+    return updates;
+  }
   function slotMarkup(item,managed){
-    const slot=slotOf(item._fbKey)||{},time=value=>String(value||'').slice(0,5);
+    const slot=slotOf(item._fbKey)||{},exam=examOf(item._fbKey)||{},time=value=>String(value||'').slice(0,5);
     if(!managed)return `<span class="co-slot co-muted">${slot.day?`${esc(slot.day)}، ${esc(time(slot.timeStart))} إلى ${esc(time(slot.timeEnd))}${meetingId(slot.room)?'':'، بلا رابط Zoom'}`:'بلا موعد في الجدول'}</span>`;
     return `<div class="co-slot" data-key="${esc(item._fbKey)}" data-name="${esc(item.name)}"><label>اليوم<select data-f="day"><option value="">اختاري</option>${DAYS.slice(0,5).concat(slot.day&&!DAYS.slice(0,5).includes(slot.day)?[slot.day]:[]).map(d=>`<option ${d===slot.day?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
       <label>من<input type="time" data-f="timeStart" value="${esc(time(slot.timeStart))}"></label><label>إلى<input type="time" data-f="timeEnd" value="${esc(time(slot.timeEnd))}"></label>
-      <label class="co-slot-link">رابط Zoom<input type="url" dir="ltr" data-f="room" placeholder="https://us06web.zoom.us/j/..." value="${esc(slot.room||'')}"></label></div>`;
+      <label class="co-slot-link">رابط Zoom<input type="url" dir="ltr" data-f="room" placeholder="https://us06web.zoom.us/j/..." value="${esc(slot.room||'')}"></label>
+      <label class="co-exam">تاريخ الاختبار<input type="date" data-f="examDate" value="${esc(exam.date||'')}"></label><label>من<input type="time" data-f="examStart" value="${esc(time(exam.startTime)||'18:00')}"></label><label>إلى<input type="time" data-f="examEnd" value="${esc(time(exam.endTime)||'22:00')}"></label></div>`;
   }
   function detailMarkup(batch){
     const managed=isManaged(batch),terms=termsOf(batch),list=activeStudentsOf(batch),needs=needsOf(batch),missing=missingEnrollments(batch),lecturers=users.filter(u=>u.role==='lecturer');
@@ -285,6 +308,7 @@
     const rows=[...box.querySelectorAll('.co-slot[data-key]')].map(row=>({key:row.dataset.key,name:row.dataset.name,...Object.fromEntries([...row.querySelectorAll('[data-f]')].map(input=>[input.dataset.f,input.value.trim()]))}));
     const wrong=rows.map(slotProblem).find(Boolean);if(wrong)return showToast('⚠️ '+wrong,5200);
     const missing=rows.find(row=>!row.day&&slotOf(row.key));if(missing)return showToast(`⚠️ لحذف موعد «${missing.name}» استخدمي «الجدول الأكاديمي»`,4800);
+    const badExam=rows.map(row=>examProblem(row,startDate,endDate,examOf(row.key))).find(Boolean);if(badExam)return showToast('⚠️ '+badExam,5200);
     const updates={[`semesters/${term.key}/startDate`]:startDate,[`semesters/${term.key}/endDate`]:endDate};
     term.items.forEach(item=>{updates[`subjects/${item._fbKey}/startDate`]=startDate;updates[`subjects/${item._fbKey}/endDate`]=endDate;});
     box.querySelectorAll('.co-lecturer').forEach(select=>{updates[`subjects/${select.dataset.key}/lecturerUserId`]=select.value||null;});
@@ -296,6 +320,7 @@
       Object.entries(values).forEach(([field,value])=>{updates[`${path}/${field}`]=value;});
       if(!old||old.day!==row.day||old.timeStart!==row.timeStart||startDate!==term.startDate)moved.add(row.key);
     });
+    Object.assign(updates,examUpdates(rows,batch,no,key=>lecturerOf(key)?getLecturerName(lecturerOf(key)):''));
     button.disabled=true;
     try{await fbRef('/').update(updates);}catch(error){console.error(error);button.disabled=false;return showToast('⚠️ لم يتم الحفظ، ولم يتغير شيء.');}
     await loadAllFromFirebase();await loadLessons();
@@ -372,5 +397,25 @@
     root.saveStudent=async function(...args){const result=await save.apply(this,args);if(document.getElementById('page-cohorts')?.classList.contains('active'))draw();return result;};
   }
   root.renderCohortsPage=renderCohortsPage;
-  root.SulukeraCohorts={open,create,resetTerms,refreshPreview:()=>refreshPreview(),addTrainee,saveTerm,fillEnrollments,copyLessons,removeEmpty,_test:{planTerms,validateTerms,buildCohortUpdates,assertOnlyNew,nameUsed,lessonWindow,lessonCopies,lectureStart,timedWindow,slotProblem,lessonChanges}};
+  // One line per cohort for the dashboard.
+  const summary=()=>cohortBatches().map(batch=>{
+    const needs=needsOf(batch),terms=termsOf(batch),current=terms.find(t=>t.state==='now')||terms.find(t=>t.state==='next');
+    return {batch,state:current?.state||'',needs:needs.length,first:needs[0]||'',people:trainees(activeStudentsOf(batch).length),term:current?`الفصل ${TERM_NAMES[current.no]||current.no}، ${current.state==='now'?'ينتهي':'يبدأ'} ${fmt(current.state==='now'?current.endDate:current.startDate)}`:''};
+  });
+  // Fills the dashboard's cohort cards and follow-up rows; runs again once the lectures have been checked.
+  function paintDashboard(data){
+    if(data?.lessons){lessons=data.lessons;lessonTemplates=data.templates||[];assessmentTemplates=data.assessmentTemplates||[];lessonError='';}
+    const page=document.getElementById('page-dashboard'),cards=page?.querySelector('[data-cohort-cards]'),tasks=page?.querySelector('[data-cohort-tasks]');if(!cards||!tasks)return;
+    const rows=summary().filter(row=>row.state==='now'||row.state==='next'),go=row=>`onclick="navTo('cohorts',null);SulukeraCohorts.open('detail',${js(row.batch)})"`;
+    cards.innerHTML=rows.length?`<div class="ah-cohorts">${rows.map(row=>`<button type="button" class="ah-cohort" ${go(row)}><span class="ah-cohort-name">${esc(row.batch)}</span><span>${esc(row.term)}</span><span>${esc(row.people)}</span></button>`).join('')}</div>`:'<p class="ah-empty">لا توجد دفعة جارية أو قادمة لها تواريخ محددة.</p>';
+    tasks.innerHTML=rows.filter(row=>row.needs).map(row=>`<button type="button" class="ah-task is-warn" ${go(row)}><b>${row.needs}</b><span><strong>${esc(row.batch)}: ${row.state==='next'?'يلزم تجهيزها قبل البداية':'تحتاج متابعة'}</strong><small>${esc(row.first)}${row.needs>1?'، وغيرها':''}</small></span></button>`).join('');
+  }
+  // A new lecture starts from the timetable, so its date and link match what attendance and recordings look for.
+  function lessonDefaults(subjectKey,week){
+    const slot=slotOf(subjectKey),subject=subjects.find(s=>s._fbKey===subjectKey),startDate=Object.values(semestersData||{}).find(t=>(t.subjects||[]).includes(subjectKey))?.startDate||subject?.startDate;
+    if(!slot?.day||!slot.timeStart||!startDate)return {};
+    const opensAt=lectureStart(startDate,slot.day,String(slot.timeStart).slice(0,5),week);
+    return {opensAt,closesAt:new Date(Date.parse(opensAt)+6*DAY).toISOString(),zoomUrl:meetingId(slot.room)?slot.room:''};
+  }
+  root.SulukeraCohorts={open,summary,lessonDefaults,paintDashboard,create,resetTerms,refreshPreview:()=>refreshPreview(),addTrainee,saveTerm,fillEnrollments,copyLessons,removeEmpty,_test:{planTerms,validateTerms,buildCohortUpdates,assertOnlyNew,nameUsed,lessonWindow,lessonCopies,lectureStart,timedWindow,slotProblem,lessonChanges,examProblem,examUpdates}};
 })(window);

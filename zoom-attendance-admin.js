@@ -73,8 +73,8 @@ async function renderRecordingSyncAlert(container) {
   container.querySelector('[data-recording-sync-alert]')?.remove();
   const alert = document.createElement('section');
   alert.dataset.recordingSyncAlert = '';
-  alert.style.cssText = 'margin:12px 0;padding:12px 16px;background:#fff7e6;color:#713f12;border:1px solid #e8c578;border-radius:12px';
-  container.prepend(alert);
+  alert.className = 'ah-recording';
+  (container.querySelector('[data-recording-slot]') || container).prepend(alert);
   alert.hidden = true;
   let message;
   try {
@@ -102,8 +102,7 @@ async function renderRecordingSyncAlert(container) {
   const label = document.createElement('strong');
   label.textContent = message;
   const button = document.createElement('button');
-  button.className = 'btn-out';
-  button.style.marginInlineStart = '12px';
+  button.className = 'btn btn-sm';
   button.textContent = 'عرض حالة التسجيلات';
   button.onclick = openNightlyRecordingStatus;
   alert.append(label, button);

@@ -75,7 +75,7 @@
   }
   function scheduleBannerHtml(){
     const semesters=semesterGroups();
-    if(!semesters.length)return '<div class="alert alert-warn" style="margin-bottom:1rem">لا يوجد فصل حالي. حددي تواريخ الفصل من صفحة الفصول الدراسية.</div>';
+    if(!semesters.length)return '<div class="alert alert-warn" style="margin-bottom:1rem">لا يوجد فصل حالي. حدد تواريخ الفصل من صفحة الفصول الدراسية.</div>';
     return semesters.map(semester=>{
       const st=semesterStructure(semester),pct=Math.min(100,Math.max(0,Math.round(diffDays(semester.startDate,todayIso())/Math.max(1,diffDays(semester.startDate,semester.endDate))*100)));
       return `<div class="sm-banner"><div class="sm-banner-main"><strong>${esc(semester.name||'الفصل الحالي')}${semester.batchesLabel?` · ${esc(semester.batchesLabel)}`:''}</strong><span>${esc(fmtDate(semester.startDate,{day:'numeric',month:'long',year:'numeric'}))} — ${esc(fmtDate(semester.endDate,{day:'numeric',month:'long',year:'numeric'}))}</span></div><div class="sm-banner-phase sm-phase-${st.phase}">${esc(semesterLabel(semester))}</div><div class="sm-banner-bar"><span style="width:${pct}%"></span><i style="right:${Math.round(diffDays(semester.startDate,st.examWeekStart)/Math.max(1,diffDays(semester.startDate,semester.endDate))*100)}%" title="بداية أسبوع الاختبارات"></i></div></div>`;
@@ -113,7 +113,7 @@
     cache.loading=(async()=>{
       const errors=[];
       try{cache.exams=(await secureAdminExamRequest('/admin/exams')).exams||[];}catch(error){cache.exams=null;errors.push('الاختبارات');console.warn('smart alerts exams',error);}
-      try{if(typeof cwApi!=='function')throw Error('COURSEWORK_API_UNAVAILABLE');const result=await cwApi('');if(!Array.isArray(result?.lessons))throw Error('INVALID_COURSEWORK_RESPONSE');cache.lessons=result.lessons;}catch(error){cache.lessons=null;errors.push('الواجبات');console.warn('smart alerts coursework',error);}
+      try{if(typeof cwApi!=='function')throw Error('COURSEWORK_API_UNAVAILABLE');const result=await cwApi('');if(!Array.isArray(result?.lessons))throw Error('INVALID_COURSEWORK_RESPONSE');cache.lessons=result.lessons;if(typeof SulukeraCohorts!=='undefined')SulukeraCohorts.paintDashboard(result);}catch(error){cache.lessons=null;errors.push('الواجبات');console.warn('smart alerts coursework',error);}
       cache.error=errors.length?`تعذر التحقق من: ${errors.join('، ')}`:'';cache.loadedAt=Date.now();cache.loading=null;return cache;
     })();
     return cache.loading;
@@ -167,7 +167,7 @@
     const level=b=>b.levels.has('high')?'high':b.levels.has('medium')?'medium':'low';
     const when=d=>d===0?'اليوم':d===1?'غدًا':d===2?'بعد يومين':`بعد ${d} أيام`;
     const defs={
-      unscheduledExam:b=>({icon:'calendar',title:b.meta.phase==='exams'?`أسبوع الاختبارات بدأ و${plural(b.items.length,'مقرر بلا','مقررات بلا')} موعد اختبار`:`جدولي الاختبارات: أسبوع الاختبارات يبدأ ${fmtDate(b.meta.examWeekStart)} (${when(b.meta.days)})`,action:"navTo('exams',null)",actionLabel:'جدولة الاختبارات'}),
+      unscheduledExam:b=>({icon:'calendar',title:b.meta.phase==='exams'?`أسبوع الاختبارات بدأ و${plural(b.items.length,'مقرر بلا','مقررات بلا')} موعد اختبار`:`جدولة الاختبارات: أسبوع الاختبارات يبدأ ${fmtDate(b.meta.examWeekStart)} (${when(b.meta.days)})`,action:"navTo('exams',null)",actionLabel:'جدولة الاختبارات'}),
       noQuestions:b=>({icon:'file',title:plural(b.items.length,'اختبار مجدول بدون أسئلة مرفوعة','اختبارات مجدولة بدون أسئلة مرفوعة'),action:"navTo('exams',null)",actionLabel:'رفع الأسئلة'}),
       draftExam:b=>({icon:'eye',title:`${plural(b.items.length,'موعد اختبار مسودة غير ظاهر','مواعيد اختبارات مسودة غير ظاهرة')} للطلاب`,action:"navTo('exams',null)",actionLabel:'مراجعة'}),
       missingHomework:b=>({icon:'book',title:`${plural(b.items.length,'واجب غير مرفوع','واجبات غير مرفوعة')} حتى الأسبوع ${b.meta.dueWeek}`,action:"navTo('coursework',null)",actionLabel:'رفع الواجبات'}),
@@ -186,9 +186,10 @@
     const list=alerts.length?alerts.map(alert=>`<details class="sm-alert sm-${alert.level}" ${alert.level==='high'?'open':''}><summary><span class="sm-alert-ic">${svg(alert.icon)}</span><span class="sm-alert-title">${esc(alert.title)}</span><button class="btn btn-sm" onclick="event.preventDefault();${alert.action}">${esc(alert.actionLabel)}</button></summary><ul>${alert.items.slice(0,12).map(item=>`<li>${esc(item)}</li>`).join('')}${alert.items.length>12?`<li>و${alert.items.length-12} أخرى</li>`:''}</ul></details>`).join(''):cache.error?'<div class="alert alert-warn">الفحص غير مكتمل؛ تعذر التحقق من بعض البيانات.</div>':`<div class="sm-allgood"><span class="sm-alert-ic">${svg('check')}</span>كل شيء في مكانه: الواجبات والاختبارات والجدول جاهزة حتى الآن.</div>`;
     return `${head}${list}${cache.error?`<div class="sm-note">${esc(cache.error)}</div>`:''}`;
   }
-  function smartAlertsCard(){
+  function smartAlertsCard({bare=false}={}){
     if(typeof adminProfile==='function'&&adminProfile()==='executive')return '';
     setTimeout(()=>loadSmartData().then(()=>{const host=document.getElementById('smartAlertsBody');if(host)host.innerHTML=smartAlertsInner();paintNavBadges();}),0);
+    if(bare)return `<div id="smartAlertsBody" class="ah-smart" data-state="loading">${smartAlertsInner()}</div>`;
     return `<section class="ops-card sm-card"><div class="ops-card-head"><div><div class="ops-card-title">تنبيهات ذكية</div><div class="ops-card-note">يفحص النظام هيكلة الفصل: الواجبات الأسبوعية، ومواعيد الاختبارات، ورفع الأسئلة</div></div><button class="btn btn-sm" onclick="refreshSmartAlerts()">تحديث</button></div><div id="smartAlertsBody">${smartAlertsInner()}</div></section>`;
   }
   async function refreshSmartAlerts(){const host=document.getElementById('smartAlertsBody');if(host)host.innerHTML='<div class="sm-loading">جاري الفحص…</div>';await loadSmartData(true);if(host)host.innerHTML=smartAlertsInner();paintNavBadges();}
@@ -231,5 +232,5 @@
     paintNavBadges();
     if(!cache.loadedAt)loadSmartData().then(paintNavBadges).catch(()=>{});
   }
-  Object.assign(root,{updateNavBadges,navBadgeCounts,batchColor,BATCH_PALETTE:PALETTE,semesterStructure,activeSemestersList:activeSemesters,renderScheduleCalendar,smartCalendarShift,smartAlertsCard,refreshSmartAlerts,buildSmartAlerts,loadSmartData,__smartCache:cache});
+  Object.assign(root,{slotRunsOn,updateNavBadges,navBadgeCounts,batchColor,BATCH_PALETTE:PALETTE,semesterStructure,activeSemestersList:activeSemesters,renderScheduleCalendar,smartCalendarShift,smartAlertsCard,refreshSmartAlerts,buildSmartAlerts,loadSmartData,__smartCache:cache});
 })(globalThis);

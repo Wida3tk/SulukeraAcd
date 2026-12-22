@@ -188,6 +188,26 @@
     loadCoursework().then(()=>{if(currentUser===user&&active&&page.isConnected&&!page.querySelector('.cin-calendar').open)el.innerHTML=draw();}).catch(error=>console.warn('cinema schedule coursework',error.message));
   }
 
+  /* ---------- exams: the entry area keeps its id, so starting, attempts and the survey stay exactly as they were ---------- */
+  function examsPage(before){
+    if(getStudentProfessionalContext()&&!Object.values(dbData.enrollments||{}).some(e=>e?.studentKey===currentUser.fbKey))return before();
+    const exception=getActiveExamException(currentUser.fbKey),blocked=exception?.active&&(!exception.secureOpensAt||!exception.secureClosesAt);
+    const draw=()=>{
+      const list=courses(),find=e=>list.find(c=>c.key===e.subjectKey),all=getStudentExamSchedules(),ahead=exams(),past=all.filter(e=>!ahead.some(a=>a.key===e.key)).reverse(),today=iso(),now=nowMinutes(),first=ahead[0];
+      const name=e=>esc(e.subjectName||find(e)?.name||'اختبار المقرر'),time=e=>`${to12h(e.startTime)} إلى ${to12h(e.endTime)}`,left=day=>Math.round((Date.parse(day)-Date.parse(today))/86400000);
+      const score=e=>{const g=find(e)?.grade,s=g?.secureExamScore20;return s!==undefined&&s!==null?`${esc(s)} من 20`:g?.exam!=null&&isExamEntered(g)?`${esc(g.exam)} من ${settings.exam}`:'بانتظار الدرجة';};
+      const line=(e,side)=>`<div class="cin-row">${thumb(find(e))}<span class="cin-row-text"><strong>${name(e)}</strong><small>${relative(clean(e.date))}، ${time(e)}</small></span><span class="cin-row-side">${side}</span></div>`;
+      const until=e=>{if(blocked&&getActiveExamException(currentUser.fbKey,e.subjectKey))return 'مؤجل لك';const day=clean(e.date),k=left(day);return k===0?(now>=minutes(e.startTime)?'مفتوح الآن':'اليوم'):k===1?'غدًا':count(k,'بعد يوم','بعد يومين','أيام','يومًا').replace(/^(\d)/,'بعد $1');};
+      const ticket=first?(()=>{const x=find(first),lecturer=first.lecturerName||getLecturerName(x?.subject.lecturerUserId);return `<section class="cin-ticket"><div class="cin-ticket-art">${P.scene(x?x.art:-1,x?.term)}</div><div class="cin-ticket-body"><h2>${name(first)}</h2><dl><div><dt>الموعد</dt><dd>${relative(clean(first.date))}</dd></div><div><dt>الوقت</dt><dd>${time(first)}</dd></div>${lecturer&&lecturer!=='—'?`<div><dt>المحاضر</dt><dd>${esc(lecturer)}</dd></div>`:''}</dl><p class="cin-ticket-note">${until(first)}</p></div></section>`;})():`<p class="cin-empty">لا توجد اختبارات قادمة. عند نشر الجدول يظهر موعد كل مقرر هنا.</p>`;
+      const rest=ahead.slice(1).map(e=>line(e,until(e))).join(''),done=past.map(e=>line(e,score(e))).join('');
+      return `${ticket}${rest?section('بعده',rest):''}${done?section('اختبارات سابقة',done):''}`;
+    };
+    host().innerHTML=`<div class="cin-page"><h1 class="cin-title">الاختبارات</h1><div class="cin-two cin-exams"><div id="cinExamDates">${draw()}</div><section class="cin-section"><header><h2>الدخول إلى الاختبار</h2></header><div id="secureExamArea">${blocked?'<div class="empty">الاختبار مؤجل وفق الاستثناء المعتمد.</div>':'<div class="empty">جاري التحقق من الاختبارات المتاحة...</div>'}</div></section></div><p class="cin-foot">جميع المواعيد بتوقيت السعودية</p></div>`;
+    if(blocked)secureExamList=[];
+    const user=currentUser,redraw=()=>{const el=document.getElementById('cinExamDates');if(el&&active&&currentUser===user)el.innerHTML=draw();};
+    Promise.allSettled([loadCoursework(),blocked?null:loadSecureStudentExams()]).then(redraw).catch(error=>console.warn('cinema exams',error));
+  }
+
   /* ---------- achievement tower: one floor per term, one window per course ---------- */
   function floors(){
     const list=courses(),cohort=list.some(x=>x.subject.cohortManaged),limit=SulukeraAcademicPolicy.semesterLimit(getStudentPlanType(currentUser.data))||Math.max(1,...list.map(x=>x.term)),out=[];
@@ -283,6 +303,15 @@
   hook('cwStudentCoursesMarkup',coursesPage);
   hook('renderStudentGradesTab',before=>grades().catch(error=>{console.error('cinema fallback grades',error);disable();return before();}));
   hook('renderScheduleView',schedule);
+  hook('renderStudentExamsTab',examsPage);
+  // Dates and past results already have their own lists, so the entry area keeps only what the trainee can act on.
+  hook('renderSecureExamCards',before=>{
+    if(!document.querySelector('.cin-exams'))return before();
+    const all=secureExamList,now=Date.now(),live=e=>now>=Date.parse(e.opensAt)&&now<=Date.parse(e.closesAt);
+    const act=all.filter(e=>String(e.subjectKey||'').startsWith('professional_')||live(e)||studentExamNeedsEvaluation(e,now)||(e.attempts||[]).some(a=>a.status==='in_progress'));
+    if(!act.length&&all.length){document.getElementById('secureExamArea').innerHTML='<div class="empty">لا يوجد اختبار مفتوح الآن. يظهر زر البدء هنا في موعد الاختبار.</div>';return;}
+    secureExamList=act;try{return before();}finally{secureExamList=all;}
+  });
   hook('renderStudentAccountTab',before=>{const out=before(),card=host().querySelector('.card');if(card){card.querySelectorAll('div').forEach(d=>{if(!d.children.length&&d.textContent.includes('من الزر العلوي'))d.textContent=d.textContent.replace('من الزر العلوي','من الزر أدناه');});card.insertAdjacentHTML('beforeend',button('تغيير كلمة المرور','changeMyPassword()','is-ink'));}return out;});
   for(const name of ['cwSolve','cwReflection','cwViewAnswers'])hook(name,before=>Promise.resolve(before()).then(()=>{if(!host().querySelector('.cin-page,.cin-rest'))root.scrollTo(0,0);}));
   root.SulukeraCinema={go,course,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};

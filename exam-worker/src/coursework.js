@@ -57,6 +57,11 @@ export function isCurrent(subject, semesters, key) {
     !["inactive", "finished", "completed", "archived"].includes(term?.status)
   );
 }
+// Lets the administration prepare a term's lectures and homework before it begins.
+export function isUpcoming(subject,semesters,key,now=Date.now()){
+  const term=subjectTerm(subject,semesters,key),start=term?.startDate||'',today=new Date(now).toLocaleDateString("en-CA",{timeZone:"Asia/Riyadh"});
+  return start>today&&(Date.parse(start)-Date.parse(today))/86400000<=45&&!["inactive","finished","completed","archived"].includes(term.status);
+}
 const SAUDI_OFFSET_MS=3*60*60*1000;
 export function saudiWeekEnd(value){
   const instant=Date.parse(value);
@@ -354,7 +359,7 @@ export async function handleCoursework(request, env, auth, path, ctx) {
           // them so they can review discussions and attendance after a term
           // closes.  The current-term filter is only an admin catalogue filter;
           // scope.allowed already limits lecturers to their own courses.
-          .filter(([k,v])=>s.role!=='admin'||isCurrent(v,s.semesters,k))
+          .filter(([k,v])=>s.role!=='admin'||isCurrent(v,s.semesters,k)||isUpcoming(v,s.semesters,k))
           .map(([subjectKey, v]) => ({ key:subjectKey, ...v, ...(s.role==='student'?courseworkPeriod(v,s.semesters,subjectKey,lessons,s.students[key],exams):{}) })),
         lessons: lessons.map((original) => {
           const l=s.role==='student'?studentLessonDeadline(original,s.students[key]):original;
