@@ -207,9 +207,10 @@
     counts.cards=active.filter(st=>!st.email||!st.phone||!st.program||!st.track||!st.batch).length;
     if(typeof lecturerHoursRows==='function'){const month=todayIso().slice(0,7);counts.productivity=lecturerHoursRows(month).filter(row=>!row.recorded).length;}
     counts.inquiries=root.SulukeraInquiriesAdmin?.count()||0;
+    counts.traineefollowup=root.SulukeraFollowup?.count()||0;
     return counts;
   }
-  const BADGE_TIPS={inquiries:'استفسارات بانتظارك',coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',productivity:'محاضرون بلا ساعات هذا الشهر'};
+  const BADGE_TIPS={inquiries:'استفسارات بانتظارك',traineefollowup:'متدربون يحتاجون متابعة',coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',productivity:'محاضرون بلا ساعات هذا الشهر'};
   function paintNavBadges(){
     const menu=document.getElementById('navMenu');if(!menu)return;
     const counts=navBadgeCounts();
@@ -231,6 +232,7 @@
     if(V(()=>currentUser)?.role!=='admin'||(typeof adminProfile==='function'&&adminProfile()==='executive'))return;
     paintNavBadges();
     root.SulukeraInquiriesAdmin?.load().catch(error=>console.warn('inquiries',error.message));
+    root.SulukeraFollowup?.load().catch(error=>console.warn('follow-up',error.message));
     if(!cache.loadedAt)loadSmartData().then(paintNavBadges).catch(()=>{});
   }
   Object.assign(root,{slotRunsOn,paintInquiryBadge:paintNavBadges,updateNavBadges,navBadgeCounts,batchColor,BATCH_PALETTE:PALETTE,semesterStructure,activeSemestersList:activeSemesters,renderScheduleCalendar,smartCalendarShift,smartAlertsCard,refreshSmartAlerts,buildSmartAlerts,loadSmartData,__smartCache:cache});

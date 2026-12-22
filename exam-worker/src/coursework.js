@@ -69,7 +69,7 @@ export function saudiWeekEnd(value){
   const local=new Date(instant+SAUDI_OFFSET_MS),daysToSaturday=(6-local.getUTCDay()+7)%7;
   return Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()+daysToSaturday,20,59,59,999);
 }
-function subjectTerm(subject,semesters,key){
+export function subjectTerm(subject,semesters,key){
   return Object.entries(semesters||{}).find(([termKey,term])=>(termKey===subject.semesterKey||(term.batches||[]).includes(subject.batch))&&(term.subjects||[]).includes(key))?.[1]||semesters?.[subject.semesterKey]||null;
 }
 export function courseworkPeriod(subject,semesters,key,lessons,student,exams=[],now=Date.now()){
