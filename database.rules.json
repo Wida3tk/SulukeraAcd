@@ -37,7 +37,7 @@
         "studentKey"
       ],
       "$requestId": {
-        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'lecturer' || (!data.exists() && newData.child('status').val() === 'pending' && (!newData.child('adminNote').exists() || newData.child('adminNote').val() === '') && (!newData.child('lecturerNote').exists() || newData.child('lecturerNote').val() === '') && (!newData.child('reviewedAt').exists() || newData.child('reviewedAt').val() === '') && (!newData.child('reviewedBy').exists() || newData.child('reviewedBy').val() === '') && root.child('users').child(auth.uid).child('role').val() === 'student' && (!root.child('users').child(auth.uid).child('accountStatus').exists() || root.child('users').child(auth.uid).child('accountStatus').val() === 'active') && (!root.child('students').child(root.child('users').child(auth.uid).child('studentKey').val()).child('accountStatus').exists() || root.child('students').child(root.child('users').child(auth.uid).child('studentKey').val()).child('accountStatus').val() === 'active') && newData.child('studentKey').val() === root.child('users').child(auth.uid).child('studentKey').val()))",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (!data.exists() && newData.child('status').val() === 'pending' && (!newData.child('adminNote').exists() || newData.child('adminNote').val() === '') && (!newData.child('lecturerNote').exists() || newData.child('lecturerNote').val() === '') && (!newData.child('reviewedAt').exists() || newData.child('reviewedAt').val() === '') && (!newData.child('reviewedBy').exists() || newData.child('reviewedBy').val() === '') && root.child('users').child(auth.uid).child('role').val() === 'student' && (!root.child('users').child(auth.uid).child('accountStatus').exists() || root.child('users').child(auth.uid).child('accountStatus').val() === 'active') && (!root.child('students').child(root.child('users').child(auth.uid).child('studentKey').val()).child('accountStatus').exists() || root.child('students').child(root.child('users').child(auth.uid).child('studentKey').val()).child('accountStatus').val() === 'active') && newData.child('studentKey').val() === root.child('users').child(auth.uid).child('studentKey').val()))",
         "studentKey": {
           ".validate": true
         },
@@ -71,6 +71,9 @@
         "recipientEntity": {
           ".validate": true
         },
+        "letterForm": {
+          ".validate": "newData.val() === 'm' || newData.val() === 'f'"
+        },
         "certificatePurpose": {
           ".validate": true
         },
@@ -99,7 +102,7 @@
           ".validate": true
         },
         "$other": {
-          ".validate": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'lecturer')"
+          ".validate": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
         }
       }
     },

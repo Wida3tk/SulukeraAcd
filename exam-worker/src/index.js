@@ -17,6 +17,7 @@ import {discoverNightlyRecordings,processNightlyRecordingQueue,nightlyRecordingS
 import { handleLecturerSurvey } from "./lecturer-survey.js";
 import {handleStudentPreview} from './student-preview.js';
 import {handleEmailCampaigns} from './email-campaigns.js';
+import {handleLetters,verifyLetter} from './letters.js';
 import "../../academic-policy.js";
 import "../../student-account-policy.js";
 import { handleCoursework, retryPendingCoursework } from "./coursework.js";
@@ -1168,6 +1169,7 @@ export default {
         path = url.pathname.replace(/\/+$/, "") || "/";
       if (path === "/health")
         return reply(request, { ok: true, service: "sulukera-exams" });
+      if(path==='/letters/verify'&&request.method==='GET'){const response=reply(request,await verifyLetter(env,url.searchParams.get('code')));response.headers.set('Cache-Control','private, no-store');return response;}
       const pilot=await handleZoomDrivePilot(request,env,path,{firebaseAdminToken});
       if(pilot)return reply(request,pilot.data);
       const academicMedia=await handleAcademicRecordingMedia(request,env,path,corsHeaders);
@@ -1219,6 +1221,8 @@ export default {
       if(lecturerSurvey){const response=reply(request,lecturerSurvey.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const emailCampaign=await handleEmailCampaigns(request,env,auth,path,{firebaseRead});
       if(emailCampaign){const response=reply(request,emailCampaign.data);response.headers.set('Cache-Control','private, no-store');return response;}
+      const letters=await handleLetters(request,env,auth,path,{firebaseRead,firebaseAdminToken});
+      if(letters){const response=reply(request,letters.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const revenue=await handleRevenue(request,env,auth,path);
       if(revenue){const response=reply(request,revenue.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const preview=await handleStudentPreview(request,env,auth,path,{firebaseRead,firebaseStudentGrades,studentExams,professionalPreview:async body=>{

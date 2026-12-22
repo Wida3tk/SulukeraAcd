@@ -119,5 +119,5 @@
     if(host&&V(()=>currentUser)?.role==='admin'&&!host.parentElement.querySelector(':scope>[data-ov-hours]'))host.insertAdjacentHTML('beforebegin','<section class="ah-panel ov-page" data-ov-hours></section>');
     paintHours();return result;
   };
-  root.SulukeraOverview={markup,stats,step,exportHours,_test:{termsOf,stageOf,cohortRows,graduates,weekHours,sunday,csv}};
+  root.SulukeraOverview={termsOf,markup,stats,step,exportHours,_test:{termsOf,stageOf,cohortRows,graduates,weekHours,sunday,csv}};
 })(typeof window==='undefined'?globalThis:window);

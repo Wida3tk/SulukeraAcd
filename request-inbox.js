@@ -1,5 +1,5 @@
 /* Presentation only: retain the existing request handlers and their form IDs. */
-function requestInboxResolved(status){return ['approved','completed','rejected','issued'].includes(status);}
+function requestInboxResolved(status){return ['approved','completed','rejected','issued','revoked'].includes(status);}
 function requestInboxAge(createdAt,now=Date.now()){
   if(!createdAt)return {days:null,level:'unknown',label:'تاريخ الرفع غير متوفر'};
   const text=String(createdAt),stamp=Date.parse(/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)?text:`${text}${text.length===10?'T00:00:00':''}+03:00`);
