@@ -1,6 +1,6 @@
 // Opening a cohort only adds records; term status follows dates; existing terms are never reinterpreted.
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
-const context={console,Date,Intl,Math,Number,String,Object,Array,Error,JSON,Map,Set,document:{getElementById:()=>null}};context.window=context;context.globalThis=context;vm.createContext(context);
+const context={console,Date,Intl,Math,Number,String,Object,Array,Error,JSON,Map,Set,URL,document:{getElementById:()=>null}};context.window=context;context.globalThis=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync('academic-policy.js','utf8'),context);
 const html=fs.readFileSync('index.html','utf8'),pick=name=>html.match(new RegExp(`^function ${name}\\(.*?^}`,'ms'))?.[0]||html.match(new RegExp(`^function ${name}\\(.*$`,'m'))[0];
 vm.runInContext(['normalizeBatchName','sameBatchName','stableToken','offeringKeyFor'].map(pick).join('\n'),context);
@@ -31,4 +31,14 @@ assert.deepEqual(statuses('2026-12-01'),['active','scheduled','scheduled','sched
 assert.deepEqual(statuses('2027-02-10'),['inactive','active','scheduled','scheduled','scheduled','scheduled']);
 assert.equal(policy.termOpenForScheduling({status:'scheduled',startDate:'2027-02-14'},'2027-01-10'),true);assert.equal(policy.termOpenForScheduling({status:'inactive'}),false);
 for(const name of ['saveSubjectToFirebase','saveStudentToFirebase'])assert.ok(!new RegExp(`function ${name}[\\s\\S]*?\\.set\\([\\s\\S]*?\\n}\\n`).exec(html)?.[0].split('\n}\n')[0].includes('.set('),name+' must not replace a whole record');
+const {lectureStart,timedWindow,slotProblem}=context.SulukeraCohorts._test;
+// 3 January 2027 is a Sunday; times are Saudi time.
+assert.equal(lectureStart('2027-01-03','الأحد','18:00',1),'2027-01-03T15:00:00.000Z');
+assert.equal(lectureStart('2027-01-03','الثلاثاء','18:30',4),'2027-01-26T15:30:00.000Z');
+assert.equal(lectureStart('2027-01-05','الأحد','18:00',1),'2027-01-10T15:00:00.000Z','a day before the term start moves to the next week');
+assert.deepEqual(plain(timedWindow(copied,'2027-01-03',{day:'الأحد',timeStart:'18:00'},1)),{opensAt:'2027-01-03T15:00:00.000Z',closesAt:'2027-01-09T15:00:00.000Z'},'homework keeps its own length');
+assert.deepEqual(plain(timedWindow(copied,'2027-01-03',null,1)),copied);
+const row={name:'مقرر',day:'الأحد',timeStart:'18:00',timeEnd:'20:00',room:'https://us06web.zoom.us/j/88245118262?pwd=x'};
+assert.equal(slotProblem(row),'');assert.equal(slotProblem({...row,day:'',timeStart:'',timeEnd:'',room:''}),'');assert.equal(slotProblem({...row,room:''}),'');
+for(const bad of [{day:''},{timeEnd:'17:00'},{room:'https://us06web.zoom.us/my/room'},{room:'88245118262'}])assert.ok(slotProblem({...row,...bad}));
 console.log('cohorts: ok');

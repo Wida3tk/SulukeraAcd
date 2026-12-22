@@ -60,10 +60,35 @@
     return {opensAt:new Date(base+(week-1)*7*DAY).toISOString(),closesAt:new Date(base+week*7*DAY-60000).toISOString()};
   }
 
+  // ── weekly timetable: day, time and Zoom link are written once per course
+  const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  const meetingId=url=>{try{return new URL(url).pathname.match(/\/j\/(\d+)/)?.[1]||'';}catch{return '';}};
+  function lectureStart(termStart,day,time,week){
+    const from=new Date(termStart+'T00:00:00Z').getUTCDay(),shift=(DAYS.indexOf(day)-from+7)%7+(week-1)*7;
+    return new Date(addDays(termStart,shift)+'T'+time+':00+03:00').toISOString();
+  }
+  // Keeps the homework's own length and moves it to the lecture's real start.
+  function timedWindow(window,termStart,slot,week){
+    if(!slot?.day||!slot.timeStart)return window;
+    const opensAt=lectureStart(termStart,slot.day,slot.timeStart,week);
+    return {opensAt,closesAt:new Date(Date.parse(opensAt)+Date.parse(window.closesAt)-Date.parse(window.opensAt)).toISOString()};
+  }
+  const slotMinutes=slot=>{const n=v=>{const [h,m]=String(v||'').split(':').map(Number);return h*60+(m||0);};return Math.max(0,n(slot.timeEnd)-n(slot.timeStart));};
+  function slotProblem(row){
+    const filled=[row.day,row.timeStart,row.timeEnd].filter(Boolean).length;
+    if(!filled&&!row.room)return '';
+    if(filled<3)return `أكملي اليوم والوقت لمقرر «${row.name}»`;
+    if(row.timeStart>=row.timeEnd)return `نهاية محاضرة «${row.name}» يجب أن تكون بعد بدايتها`;
+    if(row.room&&(!/^https:\/\//i.test(row.room)||!meetingId(row.room)))return `رابط Zoom لمقرر «${row.name}» غير صحيح. انسخي رابط الدعوة كاملًا، وفيه /j/ ثم رقم الاجتماع`;
+    return '';
+  }
+  const overlaps=(a,b)=>a.day===b.day&&a.timeStart<b.timeEnd&&b.timeStart<a.timeEnd;
+
   // ── reading the current state
   const offeringsOf=batch=>subjects.map((s,idx)=>({...s,idx})).filter(s=>s.courseKey&&sameBatchName(s.batch,batch));
   const activeStudentsOf=batch=>students.map((s,idx)=>({...s,idx})).filter(s=>sameBatchName(s.batch,batch)&&SulukeraStudentAccount.isActive(s));
   const isManaged=batch=>offeringsOf(batch).some(s=>s.cohortManaged);
+  const slotOf=key=>{const found=Object.entries(scheduleData.weekly||{}).find(([,slot])=>slot.subjectKey===key&&slot.active!==false&&!slot.archivedAt);return found?{key:found[0],...found[1]}:null;};
   const lessonsOf=key=>(lessons||[]).filter(l=>l.subject_key===key);
   const cohortBatches=()=>getAllKnownBatches().filter(batch=>!normalizeBatchName(batch).startsWith('PRO-'));
   function termsOf(batch){
@@ -95,9 +120,27 @@
       const title=`الفصل ${TERM_NAMES[term.no]||term.no}`;
       const noLecturer=term.items.filter(item=>!item.lecturerUserId);
       if(noLecturer.length)list.push(`${title}: ${noLecturer.map(item=>item.name).join('، ')} — بلا محاضر`);
+      const slots=term.items.map(item=>({item,slot:slotOf(item._fbKey)})),names=rows=>rows.map(row=>row.item.name).join('، ');
+      const noTime=slots.filter(row=>!row.slot),noLink=slots.filter(row=>row.slot&&!meetingId(row.slot.room));
+      if(noTime.length)list.push(`${title}: ${names(noTime)} — بلا موعد في الجدول`);
+      if(noLink.length)list.push(`${title}: ${names(noLink)} — بلا رابط Zoom صحيح`);
+      const renamed=slots.filter(row=>row.slot&&row.item.lecturerUserId&&row.slot.lecturer!==getLecturerName(row.item.lecturerUserId));
+      if(renamed.length)list.push(`${title}: اسم المحاضر في الجدول يختلف عن محاضر المقرر في ${names(renamed)}`);
+      slots.forEach((a,i)=>slots.slice(i+1).forEach(b=>{if(a.slot&&b.slot&&overlaps(a.slot,b.slot))list.push(`${title}: ${a.item.name} و${b.item.name} في الوقت نفسه`);}));
+      slots.forEach(({item,slot})=>{
+        if(!slot||!item.lecturerUserId)return;
+        const clash=subjects.find(other=>other._fbKey!==item._fbKey&&other.lecturerUserId===item.lecturerUserId&&!sameBatchName(other.batch,batch)&&(other.startDate||'')<=term.endDate&&(other.endDate||'')>=term.startDate&&(s=>s&&overlaps(s,slot)&&(!meetingId(s.room)||meetingId(s.room)!==meetingId(slot.room)))(slotOf(other._fbKey)));
+        if(clash)list.push(`${title}: ${getLecturerName(item.lecturerUserId)} لديه ${item.name} و${clash.name} (${clash.batch}) في الوقت نفسه`);
+      });
       if(lessons){
-        const incomplete=term.items.filter(item=>lessonsOf(item._fbKey).length<4);
-        if(incomplete.length)list.push(`${title}: محاضرات وواجبات غير مجهزة في ${incomplete.map(item=>item.name).join('، ')}`);
+        const incomplete=term.items.filter(item=>lessonsOf(item._fbKey).length<4),fresh=incomplete.filter(item=>!sourceFor(item.courseKey,batch)),ready=incomplete.filter(item=>!fresh.includes(item));
+        if(ready.length)list.push(`${title}: محاضرات وواجبات غير مجهزة في ${ready.map(item=>item.name).join('، ')}`);
+        if(fresh.length)list.push(`${title}: لا توجد أسئلة واجب محفوظة من قبل في ${fresh.map(item=>item.name).join('، ')}. تُضاف من «المحاضرات والواجبات»، وبدونها لا يُحسب حضور Zoom ولا ينزل التسجيل`);
+        const wrong=slots.filter(row=>meetingId(row.slot?.room)&&lessonsOf(row.item._fbKey).some(l=>Date.parse(l.opens_at)>Date.now()&&meetingId(l.zoom_url)!==meetingId(row.slot.room)));
+        // Attendance and recordings are matched by the lecture's own date, so the weekday must agree with the timetable.
+        const shifted=slots.filter(row=>row.slot).flatMap(row=>lessonsOf(row.item._fbKey).filter(l=>Date.parse(l.opens_at)>Date.now()&&DAYS[new Date(Date.parse(l.opens_at)+3*3600000).getUTCDay()]!==row.slot.day).map(l=>`${row.item.name} (${l.week})`));
+        if(shifted.length)list.push(`${title}: موعد المحاضرة لا يوافق يوم الجدول في ${shifted.join('، ')}`);
+        if(wrong.length)list.push(`${title}: رابط Zoom في المحاضرات يختلف عن الجدول في ${names(wrong)}. اضغطي «حفظ الفصل» لتوحيده`);
         const past=term.items.flatMap(item=>lessonsOf(item._fbKey).filter(l=>!l.recording_url&&Date.parse(l.closes_at)<Date.now()).map(l=>`${item.name} (${l.week})`));
         if(past.length)list.push(`${title}: تسجيلات ناقصة — ${past.join('، ')}`);
       }
@@ -200,6 +243,13 @@
     return subjects.filter(s=>s.courseKey===courseKey&&!sameBatchName(s.batch,batch)&&lessonsOf(s._fbKey).length)
       .sort((a,b)=>Math.max(...lessonsOf(b._fbKey).map(l=>Date.parse(l.opens_at)||0))-Math.max(...lessonsOf(a._fbKey).map(l=>Date.parse(l.opens_at)||0)))[0]||null;
   }
+  function slotMarkup(item,managed){
+    const slot=slotOf(item._fbKey)||{},time=value=>String(value||'').slice(0,5);
+    if(!managed)return `<span class="co-slot co-muted">${slot.day?`${esc(slot.day)}، ${esc(time(slot.timeStart))} إلى ${esc(time(slot.timeEnd))}${meetingId(slot.room)?'':'، بلا رابط Zoom'}`:'بلا موعد في الجدول'}</span>`;
+    return `<div class="co-slot" data-key="${esc(item._fbKey)}" data-name="${esc(item.name)}"><label>اليوم<select data-f="day"><option value="">اختاري</option>${DAYS.slice(0,5).concat(slot.day&&!DAYS.slice(0,5).includes(slot.day)?[slot.day]:[]).map(d=>`<option ${d===slot.day?'selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      <label>من<input type="time" data-f="timeStart" value="${esc(time(slot.timeStart))}"></label><label>إلى<input type="time" data-f="timeEnd" value="${esc(time(slot.timeEnd))}"></label>
+      <label class="co-slot-link">رابط Zoom<input type="url" dir="ltr" data-f="room" placeholder="https://us06web.zoom.us/j/..." value="${esc(slot.room||'')}"></label></div>`;
+  }
   function detailMarkup(batch){
     const managed=isManaged(batch),terms=termsOf(batch),list=activeStudentsOf(batch),needs=needsOf(batch),missing=missingEnrollments(batch),lecturers=users.filter(u=>u.role==='lecturer');
     const focus=terms.find(t=>t.state==='now')||terms.find(t=>t.state==='next');
@@ -212,7 +262,7 @@
       return `<details class="co-term" ${term===focus?'open':''}><summary><strong>الفصل ${TERM_NAMES[term.no]||'غير محدد'}</strong>${badge(term.state)}<span>${term.startDate?`${fmt(term.startDate)} إلى ${fmt(term.endDate)}`:''}</span></summary>
         <div class="co-courses"><div class="co-course co-course-head"><span>المقرر</span><span>المحاضر</span><span>المحاضرات</span><span>المتدربون</span></div>${term.items.map(item=>`<div class="co-course"><span class="co-course-name">${esc(item.name)}</span>
           <span data-label="المحاضر">${managed?`<select class="co-lecturer" data-key="${esc(item._fbKey)}" aria-label="محاضر ${esc(item.name)}"><option value="">بلا محاضر</option>${lecturers.map(u=>`<option value="${esc(u.username)}" ${u.username===item.lecturerUserId?'selected':''}>${esc(u.name)}</option>`).join('')}</select>`:esc(getLecturerName(item.lecturerUserId))}</span>
-          <span data-label="المحاضرات">${lessonDots(item)}</span><span data-label="المتدربون">${getSubjectStudentIdxs(subjects[item.idx]).length}</span></div>`).join('')}</div>
+          <span data-label="المحاضرات">${lessonDots(item)}</span><span data-label="المتدربون">${getSubjectStudentIdxs(subjects[item.idx]).length}</span>${slotMarkup(item,managed)}</div>`).join('')}</div>
         ${managed?`<div class="co-term-foot" data-term="${esc(term.key)}"><label>من<input type="date" class="co-ts" value="${term.startDate}"></label><label>إلى<input type="date" class="co-te" value="${term.endDate}"></label><button class="btn btn-sm btn-primary" onclick="SulukeraCohorts.saveTerm(${js(batch)},${term.no},this)">حفظ الفصل</button>${canCopy?`<button class="btn btn-sm" onclick="SulukeraCohorts.copyLessons(${js(batch)},${term.no},this)">تجهيز المحاضرات والواجبات</button>`:''}</div>`:''}</details>`;}).join(''):'<p class="co-note">لا توجد مقررات لهذه الدفعة.</p>'}
       ${lessons?'<p class="co-legend"><i class="is-none">1</i> غير مجهزة <i class="is-set">1</i> مجهزة بلا تسجيل <i class="is-rec">1</i> التسجيل موجود</p>':lessonError?`<p class="co-note">تعذر فحص المحاضرات: ${esc(lessonError)}</p>`:'<p class="co-note">جاري فحص المحاضرات...</p>'}</section>
     <section class="co-panel"><h3>المتدربون</h3>${list.length?`<div class="co-people">${list.map(s=>`<button type="button" onclick="openStudentProfile(${s.idx})"><strong>${esc(getStudentFullName(s))}</strong><span>${esc(s.id)}</span><span>${esc(getExplicitStudentPlan(s)||'بلا مسار')}</span><span>${getStudentEnrollmentRecords(s.idx).length} مقررًا</span></button>`).join('')}</div>`:'<p class="co-note">لا يوجد متدربون بعد. أضيفي أول متدرب، وتنزل له مقررات مساره تلقائيًا.</p>'}</section>
@@ -232,14 +282,39 @@
     const term=termsOf(batch).find(t=>t.no===no),box=button.closest('.co-term'),startDate=box.querySelector('.co-ts').value,endDate=box.querySelector('.co-te').value;
     if(!isManaged(batch)||!term?.key)return;
     const problem=validateTerms(termsOf(batch).map(t=>t.no===no?{no,startDate,endDate}:t));if(problem)return showToast('⚠️ '+problem,4200);
+    const rows=[...box.querySelectorAll('.co-slot[data-key]')].map(row=>({key:row.dataset.key,name:row.dataset.name,...Object.fromEntries([...row.querySelectorAll('[data-f]')].map(input=>[input.dataset.f,input.value.trim()]))}));
+    const wrong=rows.map(slotProblem).find(Boolean);if(wrong)return showToast('⚠️ '+wrong,5200);
+    const missing=rows.find(row=>!row.day&&slotOf(row.key));if(missing)return showToast(`⚠️ لحذف موعد «${missing.name}» استخدمي «الجدول الأكاديمي»`,4800);
     const updates={[`semesters/${term.key}/startDate`]:startDate,[`semesters/${term.key}/endDate`]:endDate};
     term.items.forEach(item=>{updates[`subjects/${item._fbKey}/startDate`]=startDate;updates[`subjects/${item._fbKey}/endDate`]=endDate;});
     box.querySelectorAll('.co-lecturer').forEach(select=>{updates[`subjects/${select.dataset.key}/lecturerUserId`]=select.value||null;});
     // The weekly timetable keeps its own copy of the term dates.
     Object.entries(scheduleData.weekly||{}).forEach(([key,slot])=>{if(slot.semesterKey!==term.key)return;if(slot.termStartDate===term.startDate)updates[`schedule/weekly/${key}/termStartDate`]=startDate;updates[`schedule/weekly/${key}/termEndDate`]=endDate;});
+    const lecturerOf=key=>box.querySelector(`.co-lecturer[data-key="${CSS.escape(key)}"]`)?.value||'',moved=new Set();
+    rows.filter(row=>row.day).forEach((row,index)=>{
+      const old=slotOf(row.key),path='schedule/weekly/'+(old?.key||'slot_'+row.key),values={day:row.day,timeStart:row.timeStart,timeEnd:row.timeEnd,subject:row.name,subjectKey:row.key,batch,lecturer:lecturerOf(row.key)?getLecturerName(lecturerOf(row.key)):'',room:row.room,active:true,semesterKey:term.key,termStartDate:old&&old.termStartDate!==term.startDate&&old.termStartDate>=startDate&&old.termStartDate<=endDate?old.termStartDate:startDate,termEndDate:endDate,...(old?.color?{}:{color:SLOT_COLORS[(Object.keys(scheduleData.weekly||{}).length+index)%SLOT_COLORS.length]})};
+      Object.entries(values).forEach(([field,value])=>{updates[`${path}/${field}`]=value;});
+      if(!old||old.day!==row.day||old.timeStart!==row.timeStart||startDate!==term.startDate)moved.add(row.key);
+    });
     button.disabled=true;
     try{await fbRef('/').update(updates);}catch(error){console.error(error);button.disabled=false;return showToast('⚠️ لم يتم الحفظ، ولم يتغير شيء.');}
-    await loadAllFromFirebase();draw();showToast('✅ تم حفظ الفصل');
+    await loadAllFromFirebase();await loadLessons();
+    const result=lessons?await alignLessons(rows,startDate,moved,button):{failed:lessonError};
+    draw();showToast(result.failed?`⚠️ حُفظ الجدول، لكن لم تتحدث كل المحاضرات: ${result.failed}. اضغطي «حفظ الفصل» مرة أخرى.`:`✅ تم حفظ الفصل${result.done?`، وتحدثت مواعيد وروابط المحاضرات (${result.done})`:''}`,5200);
+  }
+  // Only lectures that have not started yet: past lectures, attempts and recordings stay as they are.
+  function lessonChanges(rows,startDate,moved,now=Date.now()){
+    return rows.filter(row=>row.day).flatMap(row=>lessonsOf(row.key).filter(l=>Date.parse(l.opens_at)>now&&!l.recording_url&&l.questions?.length).map(l=>{
+      const window={opensAt:l.opens_at,closesAt:l.closes_at},next=moved.has(row.key)?timedWindow(window,startDate,row,l.week):window,zoomUrl=row.room||l.zoom_url||'';
+      if(Date.parse(next.opensAt)===Date.parse(l.opens_at)&&zoomUrl===(l.zoom_url||''))return null;
+      return {subjectKey:row.key,week:l.week,title:l.title,...next,zoomUrl,recordingUrl:'',pdfUrl:l.pdf_url||'',durationMinutes:Number(l.duration_minutes)||120,status:l.status,questions:l.questions};
+    }).filter(Boolean));
+  }
+  async function alignLessons(rows,startDate,moved,button){
+    const changes=lessonChanges(rows,startDate,moved);let done=0;
+    for(const change of changes){try{button.textContent=`${done+1} من ${changes.length}`;await cwApi('/lesson',change);done++;}catch(error){return {done,failed:error.message};}}
+    if(changes.length)await loadLessons();
+    return {done};
   }
   async function fillEnrollments(batch){
     const missing=missingEnrollments(batch);if(!missing.length)return;
@@ -250,18 +325,18 @@
     }catch(error){console.error(error);return showToast('⚠️ لم يتم الحفظ، ولم يتغير شيء.');}
     await loadAllFromFirebase();draw();showToast('✅ أضيفت المقررات الناقصة');
   }
-  // Homework, discussion prompt and file come from the previous cohort; Zoom and recording stay empty because they change every time.
+  // Homework, discussion prompt and file come from the previous cohort; day, time and Zoom come from this cohort's timetable; the recording stays empty.
   function lessonCopies(batch,no){
     const term=termsOf(batch).find(t=>t.no===no),result=[];
     for(const item of term?.items||[]){
-      const source=sourceFor(item.courseKey,batch);if(!source)continue;
+      const source=sourceFor(item.courseKey,batch),slot=slotOf(item._fbKey);if(!source)continue;
       const sourceTerm=Object.values(semestersData||{}).find(t=>(t.subjects||[]).includes(source._fbKey)),sourceStart=source.startDate||sourceTerm?.startDate||'';
       for(const lesson of lessonsOf(source._fbKey)){
         if(lessonsOf(item._fbKey).some(l=>l.week===lesson.week))continue;
         const questions=lessonTemplates.find(t=>t.courseKey===item.courseKey&&t.week===lesson.week)?.questions||lesson.questions;
         if(!questions?.length)continue;
         const hasPrompt=assessmentTemplates.some(t=>t.course_key===item.courseKey&&t.week===lesson.week);
-        result.push({subjectKey:item._fbKey,week:lesson.week,title:lesson.title,...lessonWindow(lesson,sourceStart,term.startDate,lesson.week),zoomUrl:'',recordingUrl:'',pdfUrl:lesson.pdf_url||'',durationMinutes:Number(lesson.duration_minutes)||120,status:'published',questions,...(hasPrompt?{}:{discussionPrompt:lesson.discussionPrompt||''})});
+        result.push({subjectKey:item._fbKey,week:lesson.week,title:lesson.title,...timedWindow(lessonWindow(lesson,sourceStart,term.startDate,lesson.week),term.startDate,slot,lesson.week),zoomUrl:slot?.room||'',recordingUrl:'',pdfUrl:lesson.pdf_url||'',durationMinutes:slot&&slotMinutes(slot)||Number(lesson.duration_minutes)||120,status:'published',questions,...(hasPrompt?{}:{discussionPrompt:lesson.discussionPrompt||''})});
       }
     }
     return result;
@@ -271,7 +346,7 @@
     button.disabled=true;await loadLessons();
     const copies=lessonCopies(batch,no);
     if(!lessons||!copies.length){button.disabled=false;return showToast(lessons?'لا توجد محاضرات سابقة لنسخها':'⚠️ تعذر قراءة المحاضرات. حاولي مرة أخرى.');}
-    if(!confirm(`تجهيز ${copies.length} محاضرة لـ«${batch}»، الفصل ${TERM_NAMES[no]}؟\n\nتُنسخ: العنوان والواجب والمناقشة والملف من آخر دفعة، بتواريخ الفصل الجديد.\nيفتح كل واجب تلقائيًا في موعده.\nيبقى عليك: رابط Zoom والتسجيل.`)){button.disabled=false;return;}
+    if(!confirm(`تجهيز ${copies.length} محاضرة لـ«${batch}»، الفصل ${TERM_NAMES[no]}؟\n\nتُنسخ: العنوان والواجب والمناقشة والملف من آخر دفعة، بمواعيد وروابط الجدول المحفوظ.\nيفتح كل واجب تلقائيًا في موعده.`)){button.disabled=false;return;}
     let done=0,failed='';
     for(const copy of copies){try{button.textContent=`${done+1} من ${copies.length}`;await cwApi('/lesson',copy);done++;}catch(error){failed=error.message;break;}}
     await loadLessons();draw();
@@ -297,5 +372,5 @@
     root.saveStudent=async function(...args){const result=await save.apply(this,args);if(document.getElementById('page-cohorts')?.classList.contains('active'))draw();return result;};
   }
   root.renderCohortsPage=renderCohortsPage;
-  root.SulukeraCohorts={open,create,resetTerms,refreshPreview:()=>refreshPreview(),addTrainee,saveTerm,fillEnrollments,copyLessons,removeEmpty,_test:{planTerms,validateTerms,buildCohortUpdates,assertOnlyNew,nameUsed,lessonWindow,lessonCopies}};
+  root.SulukeraCohorts={open,create,resetTerms,refreshPreview:()=>refreshPreview(),addTrainee,saveTerm,fillEnrollments,copyLessons,removeEmpty,_test:{planTerms,validateTerms,buildCohortUpdates,assertOnlyNew,nameUsed,lessonWindow,lessonCopies,lectureStart,timedWindow,slotProblem,lessonChanges}};
 })(window);

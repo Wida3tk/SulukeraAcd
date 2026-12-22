@@ -9,17 +9,35 @@ const COURSES={
  '87401037383':[['course_09','1LwVmxiHzc9C69mDo_OByZSP7mx2L7CCe','rushdacd1@gmail.com'],['course_10','1SELmOeqkSC6WF2Kq7xHb-5mXiDecKgpA','rushdacd1@gmail.com']],
  '87930048061':[['course_14','1S-rIe5Gk8witgjh3E0_ky-bFEz9E-npa','RushdABAT@gmail.com',true]]
 };
+// Courses without a fixed entry above are matched by the lesson's own Zoom link and date.
+// Their recordings go to the Drive folder that carries the course name.
+const COURSE_NAMES={course_01:'فلسفة العلوم السلوكية',course_02:'الأخلاق والاعتبارات المهنية',course_03:'اضطراب طيف التوحد',course_04:'مبادئ تحليل السلوك التطبيقي',course_05:'مفهوم القياس',course_06:'التقييم في تحليل السلوك التطبيقي',course_07:'تدخلات تغيير السلوك',course_08:'برمجة اكتساب المهارات',course_09:'بروتوكولات التقييم',course_10:'نهج تحليلات السلوك',course_11:'تطبيقات خاصة',course_12:'التدريب والإشراف',course_13:'إدارة الفصول الدراسية',course_14:'إدارة السلوك التنظيمي',course_15:'إشراف متقدم',course_16:'التصميم التجريبي',course_17:'التقييم الوظيفي',course_18:'الممارسات القائمة على الأدلة'};
+const plainName=v=>String(v||'').normalize('NFKC').replace(/[\u064B-\u065Fـ]/g,'').replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function courseFolder(courseKey,folders=[]){
+ const fixed=Object.values(COURSES).flat().find(course=>course[0]===courseKey);if(fixed)return fixed[1];
+ const name=plainName(COURSE_NAMES[courseKey]);if(!name)return '';
+ const exact=folders.filter(f=>plainName(f.name)===name),found=exact.length?exact:folders.filter(f=>plainName(f.name).includes(name));
+ return found.length===1?found[0].id:'';
+}
+function planByLessonLink(base,meetingId,date,lessons,folders){
+ const targets=lessons.filter(l=>l.status==='published'&&l.opens_at.slice(0,10)===date&&zoomId(l.zoom_url)===meetingId);if(!targets.length)return null;
+ const courses=new Set(targets.map(l=>l.subject_key.match(/_(course_\d+)$/)?.[1]||''));
+ if(courses.size!==1||courses.has('')||new Set(targets.map(t=>t.subject_key)).size!==targets.length)return {state:'review',reason:'AMBIGUOUS_LECTURE_DATE'};
+ if(targets.some(l=>l.recording_url))return {state:'retained',reason:'EXISTING_RECORDING_PRESERVED'};
+ const folderId=courseFolder([...courses][0],folders);if(!folderId)return {state:'review',reason:'COURSE_FOLDER_NOT_FOUND'};
+ return {state:'queued',manifest:{...base,folderId,lessonIds:targets.map(l=>l.id),courseName:targets[0].title.replace(/^المحاضرة\s+\d+\s*[—:-]\s*/,'')}};
+}
 export const nightlySaudiDate=now=>new Date(now+3*3600000).toISOString().slice(0,10);
 export async function nightlyRecordingSchema(env){await env.DB.exec(`CREATE TABLE IF NOT EXISTS nightly_recording_runs(day TEXT PRIMARY KEY,state TEXT NOT NULL,result_json TEXT NOT NULL,updated_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS nightly_recording_jobs(source_id TEXT PRIMARY KEY,manifest_json TEXT NOT NULL,topic TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS nightly_recording_lock(id TEXT PRIMARY KEY,expires INTEGER NOT NULL);`);}
 function zoomId(url){try{return new URL(url).pathname.match(/\/j\/(\d+)/)?.[1]||'';}catch{return '';}}
-export function planNightlyRecording(host,meeting,file,lessons,program,reviewed=[]){
+export function planNightlyRecording(host,meeting,file,lessons,program,reviewed=[],folders=[]){
  const date=file.start.slice(0,10),base={host,sourceId:file.id,uuid:meeting.uuid,date,courseName:meeting.topic};
  if(meeting.meetingId==='82789191279')return {state:'excluded',reason:'GRADUATION_EXCLUDED'};
  const options=COURSES[meeting.meetingId];if(options){const permitted=options.filter(course=>!course[2]||course[2]===host);if(!permitted.length)return {state:'review',reason:'RECORDING_ACCOUNT_MISMATCH'};
   const matches=permitted.map(course=>({course,targets:lessons.filter(l=>l.subject_key?.endsWith('_'+course[0])&&l.status!=='archived'&&l.opens_at.slice(0,10)===date&&(zoomId(l.zoom_url)===meeting.meetingId||course[3]))})).filter(item=>item.targets.length);
   if(matches.length>1)return {state:'review',reason:'AMBIGUOUS_LECTURE_DATE'};
   const course=matches[0]?.course,targets=matches[0]?.targets||[];
-  if(!targets.length)return {state:'review',reason:'NO_EXACT_LECTURE_MATCH'};
+  if(!targets.length)return planByLessonLink(base,meeting.meetingId,date,lessons,folders)||{state:'review',reason:'NO_EXACT_LECTURE_MATCH'};
   if(new Set(targets.map(t=>t.subject_key)).size!==targets.length)return {state:'review',reason:'AMBIGUOUS_LECTURE_DATE'};
   if(targets.some(l=>l.recording_url))return {state:'retained',reason:'EXISTING_RECORDING_PRESERVED'};
   for(const r of reviewed)for(const id of JSON.parse(r.lesson_ids)){const prior=lessons.find(l=>l.id===id);if(!prior)continue;for(const l of targets)if(l.subject_key===prior.subject_key&&date>r.source_date){const weeks=(Date.parse(date)-Date.parse(r.source_date))/604800000;if(!Number.isInteger(weeks)||l.week-prior.week!==weeks)return {state:'review',reason:'REVIEWED_SCHEDULE_DIFFERS'};}}
@@ -32,7 +50,7 @@ export function planNightlyRecording(host,meeting,file,lessons,program,reviewed=
   if(targets.length!==1)return {state:'review',reason:targets.length?'AMBIGUOUS_PROFESSIONAL_SESSION':'NO_EXACT_PROFESSIONAL_SESSION'};
   const t=targets[0];return {state:'queued',manifest:{...base,folderId:'1ru6Mp64WYQebSXQQbnaNW8oMVqveG8Cw',lessonIds:[`pro:${t.track}:${t.unit}:${t.session}`],courseName:t.u.title+' — '+t.s.title}};
  }
- return {state:'review',reason:'MEETING_NOT_CONFIGURED'};
+ return planByLessonLink(base,meeting.meetingId,date,lessons,folders)||{state:'review',reason:'MEETING_NOT_CONFIGURED'};
 }
 export function chooseRecordingFile(files) {
  const duration = file => (Date.parse(file.end) - Date.parse(file.start)) / 1000;
@@ -65,7 +83,7 @@ export async function discoverNightlyRecordings(env,ctx,{now=Date.now(),preview=
  for(const host of HOSTS){try{const catalog=await catalogReader(env,host),program=host==='RushdABAT@gmail.com'?await programReader(env,ctx):null;if(preview){const probe=catalog.recordings.find(m=>m.meetingId!=='82789191279'&&m.files.length);if(probe)await verifyDirectRecordingAccess(env,host,probe.uuid,probe.files[0].id);}for(const m of catalog.recordings){if(m.meetingId==='82789191279'){summary.excluded++;continue;}
     const file=chooseRecordingFile(m.files);
     if(!file){
-     const plan=planNightlyRecording(host,m,{start:m.start},lessons,program,reviewed);
+     const plan=planNightlyRecording(host,m,{start:m.start},lessons,program,reviewed,catalog.folders);
      if(plan.state==='retained'){summary.retained++;continue;}
      if(m.files.length||plan.state==='queued'){
       summary.review++;
@@ -75,7 +93,7 @@ export async function discoverNightlyRecordings(env,ctx,{now=Date.now(),preview=
     }
     if(!preview)await env.DB.prepare("DELETE FROM nightly_recording_jobs WHERE source_id=? AND state='review'").bind('review:'+host+':'+m.uuid).run();
     const transferred=await env.DB.prepare('SELECT state FROM zoom_drive_transfers WHERE source_id=?').bind(file.id).first();if(transferred?.state==='complete'){summary.complete++;continue;}
-    const plan=planNightlyRecording(host,m,file,lessons,program,reviewed);summary[plan.state]++;
+    const plan=planNightlyRecording(host,m,file,lessons,program,reviewed,catalog.folders);summary[plan.state]++;
     if(!preview)await env.DB.prepare('INSERT INTO nightly_recording_jobs(source_id,manifest_json,topic,state,reason,attempts,updated_at) VALUES(?,?,?,?,?,0,?) ON CONFLICT(source_id) DO UPDATE SET manifest_json=excluded.manifest_json,topic=excluded.topic,state=CASE WHEN nightly_recording_jobs.state IN (\'complete\',\'uploading\') THEN nightly_recording_jobs.state ELSE excluded.state END,reason=excluded.reason,attempts=CASE WHEN nightly_recording_jobs.state=\'uploading\' THEN nightly_recording_jobs.attempts ELSE 0 END,updated_at=excluded.updated_at').bind(file.id,JSON.stringify(plan.manifest||{host,sourceId:file.id,uuid:m.uuid,date:file.start.slice(0,10)}),m.topic,plan.state,plan.reason||'',new Date(now).toISOString()).run();
    }summary.accounts.push({host,ok:true,recordings:catalog.recordings.length});}catch(error){summary.accounts.push({host,ok:false,reason:error.message});}}
  if(!preview)await env.DB.prepare('UPDATE nightly_recording_runs SET state=?,result_json=?,updated_at=? WHERE day=?').bind(summary.accounts.every(a=>a.ok)?'complete':'review',JSON.stringify(summary),new Date().toISOString(),day).run();return summary;

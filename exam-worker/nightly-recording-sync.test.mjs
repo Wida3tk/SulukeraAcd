@@ -60,3 +60,16 @@ test('queued file resumes without discovery and becomes complete; bounded failur
  const {sql,env}=fixture();await nightlyRecordingSchema(env);sql.prepare('INSERT INTO nightly_recording_jobs VALUES(?,?,?,?,?,?,?)').run('file','{}','test','queued','',0,'now');let chunks=0;
  const result=await processNightlyRecordingQueue(env,{},async()=>({state:++chunks===2?'complete':'uploading'}));assert.equal(result.state,'complete');assert.equal(chunks,2);assert.equal(sql.prepare('SELECT state FROM nightly_recording_jobs').get().state,'complete');sql.close();
 });
+test('a new cohort course is matched by its own Zoom link and date, and never guessed',()=>{
+ const first={id:'off_new_course_01_lesson_1',subject_key:'off_new_course_01',status:'published',opens_at:'2027-01-03T15:00Z',week:1,title:'المحاضرة 1: فلسفة العلوم السلوكية',recording_url:'',zoom_url:'https://us06web.zoom.us/j/81111111111?pwd=x'};
+ const m={uuid:'u',meetingId:'81111111111',topic:'t'},f={id:'f',start:'2027-01-03T15:02Z'},folders=[{id:'folder1',name:'فلسفة العلوم السلوكيه'},{id:'folder2',name:'مفهوم القياس'}],plan=(l,x=m,y=f,z=folders)=>planNightlyRecording('rushdacd1@gmail.com',x,y,l,null,[],z);
+ const ok=plan([first]);assert.equal(ok.state,'queued');assert.deepEqual(ok.manifest.lessonIds,[first.id]);assert.equal(ok.manifest.folderId,'folder1');assert.equal(ok.manifest.courseName,'فلسفة العلوم السلوكية');
+ assert.equal(plan([first],m,f,[]).reason,'COURSE_FOLDER_NOT_FOUND');
+ assert.equal(plan([first],m,{...f,start:'2027-01-04T15:00Z'}).reason,'MEETING_NOT_CONFIGURED');
+ assert.equal(plan([first],{...m,meetingId:'82222222222'}).reason,'MEETING_NOT_CONFIGURED');
+ assert.equal(plan([{...first,status:'draft'}]).reason,'MEETING_NOT_CONFIGURED');
+ assert.equal(plan([{...first,recording_url:'existing'}]).state,'retained');
+ assert.equal(plan([first,{...first,id:'x',subject_key:'off_new_course_02'}]).reason,'AMBIGUOUS_LECTURE_DATE');
+ // A room already used by older courses also serves a new course on its own date.
+ const reused={...first,zoom_url:'https://zoom.us/j/88245118262'};assert.equal(planNightlyRecording('rushdacd.sa@gmail.com',{...m,meetingId:'88245118262'},f,[reused],null,[],folders).manifest.folderId,'folder1');
+});

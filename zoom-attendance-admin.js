@@ -55,7 +55,8 @@ const recordingReviewReasons = {
   NO_EXACT_LECTURE_MATCH: 'تعذرت مطابقة التسجيل مع محاضرة في الجدول.',
   NO_EXACT_PROFESSIONAL_SESSION: 'تعذرت مطابقة التسجيل مع لقاء في البرنامج المهني.',
   AMBIGUOUS_PROFESSIONAL_SESSION: 'طابق التسجيل أكثر من لقاء في البرنامج المهني.',
-  MEETING_NOT_CONFIGURED: 'رابط اجتماع Zoom غير مربوط بمقرر.',
+  MEETING_NOT_CONFIGURED: 'لا توجد محاضرة في هذا اليوم بنفس رابط Zoom.',
+  COURSE_FOLDER_NOT_FOUND: 'لا يوجد مجلد واحد باسم المقرر داخل مجلد التسجيلات في Drive.',
 };
 
 async function loadRecordingSyncStatus() {
