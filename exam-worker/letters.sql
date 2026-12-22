@@ -1,6 +1,7 @@
 -- Official letters: request -> review -> approval (number, stamp) -> email.
+-- An empty student_key is a person with no academy account; the plan is then chosen by staff.
 CREATE TABLE IF NOT EXISTS official_letters (
-  id TEXT PRIMARY KEY, request_id TEXT UNIQUE, student_key TEXT NOT NULL, student_name TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '',
+  id TEXT PRIMARY KEY, request_id TEXT UNIQUE, student_key TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
   type TEXT NOT NULL, wording TEXT NOT NULL CHECK(wording IN ('m','f')), recipient TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, body TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('draft','submitted','returned','issued','rejected','revoked')), version INTEGER NOT NULL DEFAULT 1,
   number TEXT UNIQUE, token TEXT UNIQUE, stamp_id TEXT, signatory TEXT NOT NULL DEFAULT '', signatory_title TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',

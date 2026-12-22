@@ -1,5 +1,7 @@
 // Official letters. Staff prepare, only the full administration approves; approval numbers and stamps the letter, then emails its link.
-const DB_URL='https://sulukeraacd-default-rtdb.firebaseio.com',SITE='https://acd.sulukera.com';
+const DB_URL='https://sulukeraacd-default-rtdb.firebaseio.com',SITE='https://acd.sulukera.com',CARE='Care@sulukera.com';
+const sender=env=>env.LETTERS_FROM||`سلوكيرا <${CARE}>`;
+const PLANS=['','QASP-S','QBA'];
 const TYPES=['study','started','training','supervision','recommendation'],EDITABLE=['draft','returned'];
 const REQUEST_STATUS={draft:'certificate_draft',returned:'certificate_draft',submitted:'awaiting_stamp',issued:'issued',rejected:'rejected',revoked:'revoked'};
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -30,9 +32,9 @@ export function letterEmail(letter){
 async function sendEmail(env,letter,auth){
   let status='failed',error='';
   if(!validEmail(letter.email_to))error='NO_EMAIL';
-  else if(!env.RESEND_API_KEY||!env.EMAIL_FROM)error='EMAIL_NOT_CONFIGURED';
+  else if(!env.RESEND_API_KEY)error='EMAIL_NOT_CONFIGURED';
   else try{
-    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`letter-${letter.id}-${letter.email_at||'first'}-${letter.email_to}`.slice(0,250)},body:JSON.stringify({from:env.EMAIL_FROM,to:[letter.email_to],...letterEmail(letter)})});
+    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`letter-${letter.id}-${letter.email_at||'first'}-${letter.email_to}`.slice(0,250)},body:JSON.stringify({from:sender(env),reply_to:CARE,to:[letter.email_to],...letterEmail(letter)})});
     if(response.ok)status='sent';else error='EMAIL_REJECTED';
   }catch{error='EMAIL_UNREACHABLE';}
   await env.DB.batch([env.DB.prepare('UPDATE official_letters SET email_status=?,email_error=?,email_at=? WHERE id=?').bind(status,error,status==='sent'?new Date().toISOString():letter.email_at,letter.id),event(env,letter.id,status==='sent'?'emailed':'email_failed',auth,error||letter.email_to)]);
@@ -58,7 +60,7 @@ export async function handleLetters(request,env,auth,path,ctx){
     const pending=(await env.DB.prepare('SELECT * FROM official_letters WHERE request_synced=0 LIMIT 5').all()).results||[];
     for(const letter of pending)await syncRequest(env,ctx,letter);
     const letters=(await env.DB.prepare('SELECT * FROM official_letters ORDER BY updated_at DESC LIMIT 500').all()).results||[],events=(await env.DB.prepare('SELECT letter_id,action,actor,note,created_at FROM letter_events ORDER BY created_at DESC LIMIT 2000').all()).results||[],current=await settings(env);
-    return {data:{letters:letters.map(({request_synced,stamp_id,...row})=>row),events,canApprove:full,hasStamp:!!current.stamp,emailReady:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),signatory:current.signatory,signatoryTitle:current.signatoryTitle,...(full?{stamp:current.stamp}:{})}};
+    return {data:{letters:letters.map(({request_synced,stamp_id,...row})=>row),events,canApprove:full,hasStamp:!!current.stamp,emailReady:!!env.RESEND_API_KEY,signatory:current.signatory,signatoryTitle:current.signatoryTitle,...(full?{stamp:current.stamp}:{})}};
   }
   if(request.method!=='POST')return null;
   const body=await request.json().catch(()=>fail('INVALID_BODY'));
@@ -66,18 +68,22 @@ export async function handleLetters(request,env,auth,path,ctx){
     const type=TYPES.includes(body.type)?body.type:fail('INVALID_TYPE'),wording=['m','f'].includes(body.wording)?body.wording:fail('INVALID_WORDING'),recipient=text(body.recipient,200,'RECIPIENT',false),title=text(body.title,120,'TITLE'),letterBody=text(body.body,4000,'TEXT'),emailTo=text(body.emailTo,200,'EMAIL',false).toLowerCase(),submit=body.submit===true;
     if(emailTo&&!validEmail(emailTo))fail('INVALID_EMAIL');
     if(submit&&/[[\]]/.test(letterBody+title+recipient))fail('INCOMPLETE_TEXT');
+    // Someone with no academy account: staff type the name and choose the programme.
+    const person=()=>({name:text(body.studentName,120,'NAME').replace(/\s+/g,' '),plan:PLANS.includes(body.plan||'')?body.plan||'':fail('INVALID_PLAN')});
     if(body.id){
       const old=await get(env,body.id);if(!old)fail('LETTER_NOT_FOUND',404);
       if(!EDITABLE.includes(old.status)&&!(old.status==='submitted'&&full))fail('LETTER_LOCKED',409);
+      const who=old.student_key?{name:old.student_name,plan:old.plan}:person();
       const status=submit||old.status==='submitted'?'submitted':old.status;
       if(status==='submitted'&&/[[\]]/.test(letterBody+title+recipient))fail('INCOMPLETE_TEXT');
-      const result=await env.DB.prepare('UPDATE official_letters SET type=?,wording=?,recipient=?,title=?,body=?,email_to=?,status=?,version=version+1,updated_at=?,submitted_by=CASE WHEN ? THEN ? ELSE submitted_by END,submitted_at=CASE WHEN ? THEN ? ELSE submitted_at END WHERE id=? AND version=? AND status=?').bind(type,wording,recipient,title,letterBody,emailTo,status,now,submit?1:0,actor(auth),submit?1:0,now,old.id,Number(body.version),old.status).run();
+      const result=await env.DB.prepare('UPDATE official_letters SET student_name=?,plan=?,type=?,wording=?,recipient=?,title=?,body=?,email_to=?,status=?,version=version+1,updated_at=?,submitted_by=CASE WHEN ? THEN ? ELSE submitted_by END,submitted_at=CASE WHEN ? THEN ? ELSE submitted_at END WHERE id=? AND version=? AND status=?').bind(who.name,who.plan,type,wording,recipient,title,letterBody,emailTo,status,now,submit?1:0,actor(auth),submit?1:0,now,old.id,Number(body.version),old.status).run();
       if(!result.meta.changes)fail('LETTER_CHANGED',409);
       await event(env,old.id,submit&&old.status!=='submitted'?'submitted':'edited',auth).run();
       const saved=await get(env,old.id);await syncRequest(env,ctx,saved);return {data:{letter:saved}};
     }
-    if(!keyOk(body.studentKey))fail('STUDENT_NOT_FOUND',404);
-    const student=await ctx.firebaseRead('students/'+body.studentKey,auth.token),name=fullName(student);if(!name)fail('STUDENT_NOT_FOUND',404);
+    const external=body.external===true;if(external&&body.requestId)fail('REQUEST_NOT_FOUND',404);
+    if(!external&&!keyOk(body.studentKey))fail('STUDENT_NOT_FOUND',404);
+    const student=external?{}:await ctx.firebaseRead('students/'+body.studentKey,auth.token),{name,plan}=external?person():{name:fullName(student),plan:''};if(!name)fail('STUDENT_NOT_FOUND',404);
     if(body.requestId){
       if(!keyOk(body.requestId))fail('REQUEST_NOT_FOUND',404);
       const linked=await ctx.firebaseRead('studentRequests/'+body.requestId,auth.token);
@@ -86,7 +92,7 @@ export async function handleLetters(request,env,auth,path,ctx){
       if(await env.DB.prepare('SELECT 1 AS x FROM official_letters WHERE request_id=?').bind(body.requestId).first())fail('LETTER_CHANGED',409);
     }
     const id=crypto.randomUUID(),status=submit?'submitted':'draft';
-    await env.DB.batch([env.DB.prepare('INSERT INTO official_letters (id,request_id,student_key,student_name,student_id,type,wording,recipient,title,body,status,email_to,created_by,created_at,updated_at,submitted_by,submitted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,body.requestId||null,body.studentKey,name,String(student.id||''),type,wording,recipient,title,letterBody,status,emailTo,actor(auth),now,now,submit?actor(auth):null,submit?now:null),event(env,id,submit?'submitted':'created',auth)]);
+    await env.DB.batch([env.DB.prepare('INSERT INTO official_letters (id,request_id,student_key,student_name,student_id,plan,type,wording,recipient,title,body,status,email_to,created_by,created_at,updated_at,submitted_by,submitted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,body.requestId||null,external?'':body.studentKey,name,String(student.id||''),plan,type,wording,recipient,title,letterBody,status,emailTo,actor(auth),now,now,submit?actor(auth):null,submit?now:null),event(env,id,submit?'submitted':'created',auth)]);
     const saved=await get(env,id);await syncRequest(env,ctx,saved);return {data:{letter:saved}};
   }
   if(path==='/admin/letters/reject'){
