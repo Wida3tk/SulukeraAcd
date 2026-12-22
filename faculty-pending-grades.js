@@ -28,7 +28,7 @@ async function facultyRefreshGradeSnapshot(){
  const operation=(async()=>{
   const [subjectsSnap,termsSnap]=await Promise.all([fbRef('subjects').get(),fbRef('semesters').get()]);
   if(currentUser!==user)return false;
-  dbData.subjects=subjectsSnap.exists()?subjectsSnap.val():{};dbData.semesters=termsSnap.exists()?termsSnap.val():{};
+  dbData.subjects=subjectsSnap.exists()?subjectsSnap.val():{};const terms=termsSnap.exists()?termsSnap.val():{};dbData.semesters=typeof SulukeraAcademicPolicy==='undefined'?terms:SulukeraAcademicPolicy.effectiveSemesters(terms);
   const keys=[...new Set(getLecturerSubjects(true).map(subject=>subject.key))];
   // Staff already read these ledgers at sign-in. Fetch each once rather than issuing an unindexed query per course.
   const [gradeSnap,enrollmentSnap]=await Promise.all([fbRef('grades').get(),fbRef('enrollments').get()]);

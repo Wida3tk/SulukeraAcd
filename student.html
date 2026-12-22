@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="academic-policy.js?v=20261213-project-scope"></script>
+<script src="academic-policy.js?v=20261222-cohorts"></script>
 <script src="grade-result-policy.js?v=20261015-record-preservation"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <style>
@@ -348,6 +348,7 @@ tr:hover td{background:#f8faff;}
 .pro-unit-fold[open] .pro-fold-open{display:inline}
 </style>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
+<link rel="stylesheet" href="cohorts.css?v=20261222">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-student-survey">
 </head>
 <body>
@@ -717,6 +718,8 @@ function setRole(role, btn){
 function getStudentSubjectStage(student,subject){
   const grade=getGrade_data(currentUser?.fbKey,subject.key);
   if(grade&&isExamEntered(grade)) return 'completed';
+  // Cohort courses open by their own start date, even when a lecturer is already assigned.
+  if(subject.cohortManaged) return subject.startDate&&subject.startDate>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})?'planned':'active';
   const activeKeys=activeSubjectKeysForBatch(student?.batch);
   if(activeKeys.includes(subject.key)) return 'active';
   if(subject.lecturerUserId) return 'active';
@@ -859,7 +862,7 @@ async function loadAllData(){
     const value=snapshot=>snapshot?.exists()?snapshot.val():{};
     const directory=value(directorySnap);
     dbData={
-      settings:value(settingsSnap),packages:value(packagesSnap),subjects:value(subjectsSnap),semesters:value(semestersSnap),schedule:value(scheduleSnap),examSchedules:value(examsSnap),
+      settings:value(settingsSnap),packages:value(packagesSnap),subjects:value(subjectsSnap),semesters:SulukeraAcademicPolicy.effectiveSemesters(value(semestersSnap)),schedule:value(scheduleSnap),examSchedules:value(examsSnap),
       students:studentSnap.exists()?{[studentKey]:studentSnap.val()}: {},enrollments:value(enrollmentsSnap),grades:value(gradesSnap),studentRequests:value(requestsSnap),
       studentExamExceptions:exceptionSnap.exists()?{[studentKey]:exceptionSnap.val()}: {},
       professionalPrograms:value(professionalProgramsSnap),professionalEnrollments:professionalEnrollmentSnap?.exists()?{[studentKey]:professionalEnrollmentSnap.val()}: {},professionalProgress:professionalProgressSnap?.exists()?{[studentKey]:professionalProgressSnap.val()}: {},professionalDiscussions:professionalDiscussionsSnap?.exists()?{[studentKey]:professionalDiscussionsSnap.val()}: {},professionalDiscussionReviews:professionalReviewsSnap?.exists()?{[studentKey]:professionalReviewsSnap.val()}: {},
@@ -868,6 +871,7 @@ async function loadAllData(){
   }else{
     const snap = await fbRef('/').get();
     dbData = snap.exists() ? snap.val() : {};
+    if(dbData.semesters) dbData.semesters=SulukeraAcademicPolicy.effectiveSemesters(dbData.semesters);
   }
   // Load settings if available
   if(dbData.settings){
@@ -1003,6 +1007,8 @@ function isGraduationProjectStageStudent(student=currentUser?.data){
 function getStudentWelcomeMessage(student){
   return isGraduationProjectStageStudent(student)
     ? {title:'وصلتم إلى مرحلة تتويج رحلتكم 🎓',body:'أهلًا بكم في مرحلة مشروع التخرج. حان الوقت لتحويل ما تعلمتموه إلى مشروع يعكس معرفتكم ومهاراتكم المهنية. نرافقكم في هذه الخطوة، ونتطلع إلى أفكاركم وإنجازاتكم.'}
+    : typeof SulukeraCohortPlan!=='undefined'&&SulukeraCohortPlan.isNewTrainee()
+    ? {title:'أهلًا بك في سلوكيرا',body:'سعداء بانضمامك. تجد كل مقررات برنامجك في «مقرراتي»، ويفتح كل فصل تلقائيًا في موعده.'}
     : {title:'أهلًا بكم وعودًا حميدًا 🌿',body:'سعداء بعودتكم إلى سلوكيرا وبداية فصل جديد معكم. نكمل معًا رحلة التعلّم والإنجاز، ونتمنى لكم فصلًا مليئًا بالتقدم والتوفيق.'};
 }
 function renderStudentHomeTab(){
@@ -3062,12 +3068,12 @@ function renderProgramSchedule(units){
         <div class="card" style="background:linear-gradient(135deg,#ffffff,#fffdf8);border:1px solid #efe3bf;">
           <div class="card-title">التقويم الأكاديمي</div>
           <div style="display:grid;gap:10px;">
-            <div style="padding:10px 12px;border-radius:12px;background:#eef8e8;border:1px solid #d7e8c7;font-size:12px;"><strong>بداية الدراسة:</strong> 2026/08/24</div>
+            <div style="padding:10px 12px;border-radius:12px;background:#eef8e8;border:1px solid #d7e8c7;font-size:12px;"><strong>بداية الدراسة:</strong> ${((typeof SulukeraCohortPlan!=='undefined'&&SulukeraCohortPlan.terms()[0]?.startDate)||'2026-08-24').replace(/-/g,'/')}</div>
             <div style="padding:10px 12px;border-radius:12px;background:#f8fbff;border:1px solid #e2ebff;font-size:12px;"><strong>السنة الأكاديمية:</strong> 2026/2027</div>
           </div>
         </div>
       </div>
-      ${renderAcademicCalendar([semester.semesterNo], getStudentPlanType(currentUser?.data)==='QASP-S'?4:6)}`;
+      ${(typeof SulukeraCohortPlan!=='undefined'&&SulukeraCohortPlan.calendar())||renderAcademicCalendar([semester.semesterNo], getStudentPlanType(currentUser?.data)==='QASP-S'?4:6)}`;
   }
   const lecturerSemesters = roleProgram.semesterList || [];
   const unitList = Object.entries(units).sort(([,a],[,b])=>Number(a.order||0)-Number(b.order||0));
@@ -3156,12 +3162,13 @@ window.addEventListener('load', initFB);
 
 
 </script>
-<script src="coursework-ui.js?v=20261213-walaa-auto"></script>
+<script src="student-cohort-plan.js?v=20261222"></script>
+<script src="coursework-ui.js?v=20261222-cohorts"></script>
 <link rel="stylesheet" href="lecturer-grading.css?v=20261011">
 <script src="lecturer-grading.js?v=20261011"></script>
 <script src="faculty-evaluation.js?v=20261021-public-copy"></script>
 <script src="faculty-courses.js?v=20261015-q3-ledger"></script>
-<script src="faculty-pending-grades.js?v=20261015-q3-ledger"></script>
+<script src="faculty-pending-grades.js?v=20261222-cohorts"></script>
 <script src="faculty-grading-archive.js?v=20261011"></script>
 <link rel="stylesheet" href="faculty-pending-grades.css?v=20261011">
 <link rel="stylesheet" href="faculty-evaluation.css?v=20261011">
@@ -3189,7 +3196,7 @@ window.addEventListener('load', initFB);
 <script src="december-exam-notice.js?v=20261208"></script>
 <script src="experimental-exam-graphs.js?v=20261215"></script>
 <script src="graduation-december-note.js?v=20261213-highlight"></script>
-<script src="january-term-notice.js?v=20261220"></script>
+<script src="january-term-notice.js?v=20261222"></script>
 <script src="pending-exam-notice.js?v=20261220"></script>
 <script>
 (()=>{

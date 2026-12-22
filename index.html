@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="academic-policy.js?v=20261115-active-term"></script>
+<script src="academic-policy.js?v=20261222-cohorts"></script>
 <script src="grade-result-policy.js?v=20261015-record-preservation"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <script src="productivity-ledger.js?v=20261006-meetings"></script>
@@ -305,6 +305,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 .sch-ps{border-radius:5px;padding:4px 6px;font-size:10px;color:white;height:100%;display:flex;flex-direction:column;justify-content:center;}
 </style>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
+<link rel="stylesheet" href="cohorts.css?v=20261222">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-survey">
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
 <link rel="stylesheet" href="admin-shell.css?v=20261119-brand">
@@ -607,6 +608,9 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
           <div class="alert alert-info">تم إخفاء أدوات حذف/تنظيف الهيكل الأكاديمي من الواجهة لأن النظام يحتوي درجات مرصودة. أي تنظيف لاحق يجب أن يكون بخطة هجرة منفصلة ونسخة احتياطية ومراجعة قبل التنفيذ.</div>
         </div>
       </div>
+
+      <!-- COHORTS -->
+      <div class="page" id="page-cohorts"><div id="cohortsHost"></div></div>
 
       <!-- SEMESTERS -->
       <div class="page" id="page-semesters">
@@ -1359,7 +1363,7 @@ async function loadAllFromFirebase(){
         id:key, name:p.name,
         tracks: p.tracks ? Object.entries(p.tracks).map(([tk,t])=>({
           id:tk, name:t.name,
-          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024})) : []
+          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024,startDate:b.startDate||''})) : []
         })) : []
       }));
     }
@@ -1392,6 +1396,7 @@ async function loadAllFromFirebase(){
         endDate:s.endDate||'',
         semesterNo:Number(s.semesterNo)||0,
         gradeFollowUpVisible:s.gradeFollowUpVisible===true,
+        cohortManaged:s.cohortManaged===true,
         eligiblePlans:Array.isArray(s.eligiblePlans)?s.eligiblePlans:[],
         students:[] // will fill from enrollments
       }));
@@ -1425,7 +1430,7 @@ async function loadAllFromFirebase(){
 
     window.performanceStudentsLoadedAt=new Date();
     // خطط الفصول مطلوبة لبناء تسجيلات الطلاب تلقائياً عند الدخول.
-    semestersData=root.semesters||{};
+    semestersData=SulukeraAcademicPolicy.effectiveSemesters(root.semesters||{});
     activeSemesterKey=Object.entries(semestersData).find(([,s])=>s.status==='active')?.[0]||null;
     curriculumTemplate=root.curriculumTemplate||{};
     studentRequestsData = root.studentRequests
@@ -1626,9 +1631,8 @@ async function saveStudentToFirebase(stdIdx, passw){
     operCustomerId:st.operCustomerId||'',
     operOrderId:st.operOrderId||''
   };
-  if(st.financeSnapshot) stdData.financeSnapshot = st.financeSnapshot;
-  if(Array.isArray(st.allowedCourseKeys))stdData.allowedCourseKeys=st.allowedCourseKeys;
-  if(st.homeworkExtensions)stdData.homeworkExtensions=st.homeworkExtensions;
+  stdData.financeSnapshot = st.financeSnapshot||null;
+  stdData.installments = null;
 
   // Save installments
   if(st.installments?.length){
@@ -1647,7 +1651,8 @@ async function saveStudentToFirebase(stdIdx, passw){
     authUid=authResult.uid;
     reusedAuth=authResult.reused;
   }
-  const updates={['students/'+fbKey]:stdData};
+  // نكتب حقول النموذج فقط: كتابة السجل كاملًا كانت تمسح أي حقل آخر محفوظ للطالب (تمديدات، استثناءات، آخر نشاط).
+  const updates=Object.fromEntries(Object.entries(stdData).map(([field,value])=>[`students/${fbKey}/${field}`,value]));
   if(authUid) updates['users/'+authUid]={name:getStudentFullName(st),username:st.id,role:'student',studentKey:fbKey,accountStatus:SulukeraStudentAccount.status(st),authProvider:'firebase',createdAt:new Date().toISOString()};
   await firebase.database().ref('/').update(updates);
   return {authUid,reusedAuth};
@@ -1727,17 +1732,16 @@ async function deleteStudentFromFirebase(stdIdx){
 }
 
 // حفظ مادة
-async function saveSubjectToFirebase(si){
-  const subj=subjects[si];
+async function saveSubjectToFirebase(si,removedStudentIdxs=[]){
+  const subj=subjects[si],isNew=!subj._fbKey;
   // مفتاح مستقل عن الاسم وموقع المادة في المصفوفة، حتى لا يحدث تصادم بعد الحذف.
-  if(!subj._fbKey){
-    subj._fbKey = 'subj_'+Date.now()+'_'+randomPassword(6);
-  }
+  const subjectKey=subj._fbKey||('subj_'+Date.now()+'_'+randomPassword(6));
   // lecturerUserId يجب أن يكون username دائماً
   const lecId = subj.lecturerUserId||null;
   const lecUser = lecId ? users.find(u=>u.username===lecId||u.id===lecId||u._fbKey===lecId) : null;
   const lecUsername = lecUser?.username || lecId || null;
-  await fbRef('subjects/'+subj._fbKey).set({
+  const updates={};
+  if(isNew) updates['subjects/'+subjectKey]={
     name:subj.name,
     lecturerUserId:lecUsername,
     batch:subj.batch||'',
@@ -1746,50 +1750,55 @@ async function saveSubjectToFirebase(si){
     courseKey:subj.courseKey||'',
     semesterNo:Number(subj.semesterNo)||0,
     eligiblePlans:subj.eligiblePlans||[]
-  });
-  // Save enrollments with deterministic keys (prevents duplicates)
+  };
+  else{
+    // التعديل يمس الاسم والمحاضر فقط؛ التواريخ وإعدادات الرصد وبقية الحقول تبقى كما هي.
+    updates[`subjects/${subjectKey}/name`]=subj.name;
+    updates[`subjects/${subjectKey}/lecturerUserId`]=lecUsername;
+  }
+  // التسجيلات: نضيف الناقص ونحذف من أُزيل صراحةً فقط، ولا نعيد كتابة أي تسجيل قائم.
   const snap=await fbRef('enrollments').get();
-  const updates={};
-  // Remove old enrollments for this subject
-  if(snap.exists()) Object.entries(snap.val()).forEach(([k,e])=>{ if(e.subjectKey===subj._fbKey) updates[`enrollments/${k}`]=null; });
-  // Re-add with deterministic keys
-  const seen = new Set();
-  subj.students.forEach(stdIdx=>{
-    const st=students[stdIdx]; if(!st?._fbKey) return;
-    const enrKey=('enr_'+st._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-    if(!seen.has(enrKey)){ seen.add(enrKey); updates['enrollments/'+enrKey]={studentKey:st._fbKey, subjectKey:subj._fbKey}; }
+  const live=Object.entries(snap.exists()?snap.val():{}).filter(([,e])=>e.subjectKey===subjectKey);
+  const enrolled=new Set(live.map(([,e])=>e.studentKey));
+  (subj.students||[]).forEach(stdIdx=>{
+    const st=students[stdIdx]; if(!st?._fbKey||enrolled.has(st._fbKey)) return;
+    enrolled.add(st._fbKey);
+    const enrKey=('enr_'+st._fbKey+'_'+subjectKey).replace(/[.#$[\]]/g,'_');
+    updates['enrollments/'+enrKey]={studentKey:st._fbKey, subjectKey, sourceType:'manual', status:'active'};
   });
-  if(Object.keys(updates).length>0) await firebase.database().ref('/').update(updates);
+  const removed=new Set(removedStudentIdxs.map(idx=>students[idx]?._fbKey).filter(Boolean));
+  live.forEach(([key,e])=>{ if(removed.has(e.studentKey)) updates['enrollments/'+key]=null; });
+  await firebase.database().ref('/').update(updates);
+  subj._fbKey=subjectKey;
 }
 
 // حذف مادة
 async function deleteSubjectFromFirebase(si){
-  const subj=subjects[si]; if(!subj._fbKey) return;
-  const updates={};
-  updates[`subjects/${subj._fbKey}`]=null;
-  const snap=await fbRef('enrollments').get();
-  if(snap.exists()) Object.entries(snap.val()).forEach(([k,e])=>{ if(e.subjectKey===subj._fbKey) updates[`enrollments/${k}`]=null; });
-  const gSnap=await fbRef('grades').get();
-  if(gSnap.exists()) Object.entries(gSnap.val()).forEach(([k,g])=>{ if(g.subjectKey===subj._fbKey) updates[`grades/${k}`]=null; });
+  const subj=subjects[si]; if(!subj?._fbKey) return;
+  // الفحص على البيانات الحية: مقرر فيه طلاب أو درجات لا يُحذف أبدًا.
+  const [enrollmentSnap,gradeSnap,semesterSnap]=await Promise.all(['enrollments','grades','semesters'].map(path=>fbRef(path).get()));
+  const own=snap=>Object.entries(snap.exists()?snap.val():{}).filter(([,item])=>item.subjectKey===subj._fbKey);
+  const enrolled=new Set(own(enrollmentSnap).map(([,item])=>item.studentKey)).size,liveGrades=own(gradeSnap);
+  if(enrolled||liveGrades.length){
+    const error=new Error('SUBJECT_IN_USE');
+    error.userMessage=`لا يمكن حذف «${subj.name}»: ${[enrolled?`فيه ${enrolled} طالب مسجل`:'',liveGrades.length?`${liveGrades.length} سجل درجات`:''].filter(Boolean).join(' و')}. لم يتغير شيء.`;
+    throw error;
+  }
+  const updates={[`subjects/${subj._fbKey}`]:null};
+  Object.entries(semesterSnap.exists()?semesterSnap.val():{}).forEach(([key,semester])=>{
+    if((semester.subjects||[]).includes(subj._fbKey)) updates[`semesters/${key}/subjects`]=semester.subjects.filter(item=>item!==subj._fbKey);
+  });
   await firebase.database().ref('/').update(updates);
 }
 
 // حفظ البرامج (كاملة)
-async function saveProgramsToFirebase(){
-  const data={};
-  programsData.forEach(p=>{
-    const pKey=p.id||'p_'+Date.now();
-    data[pKey]={name:p.name, tracks:{}};
-    p.tracks.forEach(t=>{
-      const tKey=t.id||'t_'+Date.now();
-      data[pKey].tracks[tKey]={name:t.name, batches:{}};
-      t.batches.forEach(b=>{
-        const bKey=b.id||'b_'+Date.now();
-        data[pKey].tracks[tKey].batches[bKey]={name:b.name,year:b.year||2024};
-      });
-    });
-  });
-  await fbRef('programs').set(data);
+async function writeProgramPath(path,value){
+  // كل تعديل يكتب مساره فقط، حتى لا تمسح إضافة مدير ما أضافه مدير آخر.
+  await fbRef('programs/'+path).set(value);
+}
+async function liveStudentsMatching(predicate){
+  const snap=await fbRef('students').get();
+  return Object.values(snap.exists()?snap.val():{}).filter(predicate).length;
 }
 
 // حفظ المستخدمين
@@ -2724,6 +2733,7 @@ const adminNavGroups=[
     {id:'productivity',icon:'⏱️',label:'الساعات الإنتاجية'}
   ]},
   {id:'academic',icon:'📚',label:'الفصل الحالي',items:[
+    {id:'cohorts',icon:'🗂️',label:'الدفعات'},
     {id:'schedule',icon:'📅',label:'الجدول الأكاديمي'},
     {id:'coursework',icon:'📝',label:'المحاضرات والواجبات'},
     {id:'exams',icon:'📝',label:'الاختبارات'},
@@ -2798,6 +2808,7 @@ function updateStudentRequestsNavBadge(){
   if(count) item.insertAdjacentHTML('beforeend',`<span class="nav-count-badge" id="studentRequestsNavBadge">${count}</span>`);
 }
 const pageTitles={
+  cohorts:'الدفعات',
   studentpreview:'معاينة تجربة الطالب',
   lecturerperformance:'أداء المحاضرين',
   revenue:'الإيرادات وأهداف المنتجات',
@@ -2869,6 +2880,7 @@ function refreshPage(p) {
   if (p==='graduationsupervision')renderGraduationSupervision();
   if (p==='professionalteaching') renderProfessionalTeachingDashboard();
   if (p==='batchplans') renderBatchPlansPage();
+  if (p==='cohorts') renderCohortsPage();
   if (p==='graduationprojects') renderGraduationProjectsAdmin();
   if (p==='schedule') renderScheduleAdmin();
   if (p==='exams') renderExamSchedulesAdmin();
@@ -3341,19 +3353,35 @@ async function saveSubject() {
   const lecId=document.getElementById('subjectLecturerSelect').value;
   const stdList=Array.from(document.getElementById('subjectStudents').selectedOptions).map(o=>parseInt(o.value));
   if (!name) return showToast('⚠️ أدخل اسم المادة');
-  if (editingSubjectIdx>=0) { subjects[editingSubjectIdx]={...subjects[editingSubjectIdx],name,lecturerUserId:lecId,students:stdList}; }
-  else { subjects.push({name,lecturerUserId:lecId,students:stdList}); const si=subjects.length-1; grades[si]={}; stdList.forEach(i=>{grades[si][i]=makeEmptyGrade();}); }
-  const si2 = editingSubjectIdx >= 0 ? editingSubjectIdx : subjects.length - 1;
+  const isEdit=editingSubjectIdx>=0,si=isEdit?editingSubjectIdx:subjects.length,original=isEdit?subjects[si]:null;
+  const removed=isEdit?(original.students||[]).filter(idx=>!stdList.includes(idx)):[];
+  const graded=removed.filter(idx=>SulukeraAcademicPolicy.hasRecordedGrade(grades[si]?.[idx]));
+  if(graded.length&&!confirm(`${graded.length} من الطلاب الذين أزلتهم لديهم درجات مرصودة في هذا المقرر:\n${graded.slice(0,5).map(idx=>getStudentFullName(students[idx])).join('، ')}\n\nدرجاتهم ستبقى محفوظة، لكن المقرر لن يظهر لهم. هل تريد المتابعة؟`)) return;
+  const batch=!isEdit&&currentSubjectsBatchFilter!=='all'?currentSubjectsBatchFilter:'';
+  subjects[si]=isEdit?{...original,name,lecturerUserId:lecId,students:stdList}:{name,lecturerUserId:lecId,batch,students:stdList};
   try {
-    await saveSubjectToFirebase(si2);
-    showToast('✅ تم حفظ المادة');
-  } catch(e){ console.error('Save subject error:',e); showToast('⚠️ حُفظ محلياً فقط'); }
+    await saveSubjectToFirebase(si,removed);
+  } catch(e){
+    console.error('Save subject error:',e);
+    if(isEdit) subjects[si]=original; else subjects.splice(si,1);
+    renderSubjectsTable();
+    return showToast('⚠️ لم يتم الحفظ، ولم يتغير شيء. حاولي مرة أخرى.');
+  }
+  grades[si]=grades[si]||{};
+  stdList.forEach(idx=>{ if(!grades[si][idx]) grades[si][idx]=makeEmptyGrade(); });
   closeModal('subjectModal'); renderSubjectsTable();
+  showToast('✅ تم حفظ المادة');
 }
 async function deleteSubject(si) {
   if (!confirm(`حذف "${subjects[si].name}"؟`)) return;
-  try { await deleteSubjectFromFirebase(si); } catch(e) { console.error(e); }
-  subjects.splice(si,1);
+  try {
+    await deleteSubjectFromFirebase(si);
+    // الدرجات محفوظة محليًا حسب ترتيب المادة؛ إعادة التحميل تمنع خلطها مع المقرر التالي.
+    await loadAllFromFirebase();
+  } catch(e) {
+    console.error(e);
+    return showToast('⚠️ '+(e.userMessage||'تعذر الحذف، ولم يتغير شيء.'),5200);
+  }
   renderSubjectsTable();
   showToast('✓ تم الحذف');
 }
@@ -4191,6 +4219,47 @@ function openStudentModal(si=-1) {
   setStudentModalFinancialOnly(financialOnly);
   document.getElementById('studentModal').classList.add('open');
 }
+async function syncStudentEnrollments(stdIdx,{previous,professionalStudent,chosenSubjs,chosenCrossBatchSubjs,previousCrossBatch}){
+  const student=students[stdIdx],studentKey=student?._fbKey;
+  if(!studentKey) return;
+  const [enrollmentSnap,gradeSnap]=await Promise.all([fbRef('enrollments').get(),fbRef('grades').get()]);
+  const own=snap=>Object.entries(snap.exists()?snap.val():{}).filter(([,item])=>item.studentKey===studentKey);
+  const live=own(enrollmentSnap),graded=new Set(own(gradeSnap).filter(([,g])=>SulukeraAcademicPolicy.hasRecordedGrade(g)).map(([,g])=>g.subjectKey));
+  const subjectOf=key=>subjects.find(s=>s._fbKey===key);
+  const offerings=professionalStudent?[]:subjects.filter(s=>s.courseKey&&sameBatchName(s.batch,student.batch));
+  const planned=offerings.length?offerings.filter(s=>studentEligibleForOffering(student,s)):chosenSubjs.map(si=>subjects[si]).filter(s=>s?._fbKey);
+  const cross=chosenCrossBatchSubjs.map(si=>subjects[si]).filter(s=>s?._fbKey);
+  const wanted=new Set([...planned,...cross].map(s=>s._fbKey));
+  const deselected=new Set(previousCrossBatch.filter(si=>!chosenCrossBatchSubjs.includes(si)).map(si=>subjects[si]?._fbKey));
+  const moved=!previous||!sameBatchName(previous.batch,student.batch)||previous.program!==student.program||getExplicitStudentPlan(previous)!==getExplicitStudentPlan(student);
+  const updates={},kept=new Set(),keptCourses=new Set();
+  live.forEach(([key,item])=>{
+    const subjectKey=item.subjectKey;
+    // تسجيل له درجات لا يُحذف أبدًا، والباقي يُحذف فقط عند نقل الطالب أو إزالة المقرر صراحةً.
+    if(graded.has(subjectKey)||wanted.has(subjectKey)||(!moved&&!deselected.has(subjectKey))){
+      kept.add(subjectKey); const course=subjectOf(subjectKey)?.courseKey; if(course) keptCourses.add(course);
+    }else updates['enrollments/'+key]=null;
+  });
+  const add=(subject,sourceType)=>{
+    if(kept.has(subject._fbKey)||(subject.courseKey&&keptCourses.has(subject.courseKey))) return;
+    kept.add(subject._fbKey); if(subject.courseKey) keptCourses.add(subject.courseKey);
+    updates['enrollments/'+('enr_'+studentKey+'_'+subject._fbKey).replace(/[.#$[\]]/g,'_')]={studentKey,subjectKey:subject._fbKey,sourceType,status:'active'};
+  };
+  planned.forEach(subject=>add(subject,'default_plan'));
+  cross.forEach(subject=>add(subject,'manual_cross_batch'));
+  if(Object.keys(updates).length) await firebase.database().ref('/').update(updates);
+  Object.entries(updates).forEach(([path,value])=>{
+    const key=path.slice('enrollments/'.length);
+    enrollmentsData=enrollmentsData.filter(item=>item._fbKey!==key);
+    if(value) enrollmentsData.push({_fbKey:key,...value});
+  });
+  subjects.forEach((subject,si)=>{
+    const has=subject.students.includes(stdIdx),should=kept.has(subject._fbKey);
+    if(has&&!should) subject.students=subject.students.filter(i=>i!==stdIdx);
+    if(!has&&should) subject.students.push(stdIdx);
+    if(should){ grades[si]=grades[si]||{}; grades[si][stdIdx]=grades[si][stdIdx]||makeEmptyGrade(); }
+  });
+}
 async function saveStudent() {
   if(!canEditStudentRecord()) return showToast('⚠️ لا تملكين صلاحية تعديل السجل');
   const financialOnly=isFinanceRole();
@@ -4290,6 +4359,8 @@ async function saveStudent() {
     closeModal('studentModal'); renderStudentsTable();
     return;
   }
+  const previousStudent=editingStudentIdx>=0?{...students[editingStudentIdx]}:null;
+  const previousCrossBatch=previousStudent?getSelectedStudentCrossBatchSubjectIdxs(editingStudentIdx):[];
   if (editingStudentIdx>=0) {
     students[editingStudentIdx]={...students[editingStudentIdx],...stdData};
     if (pass) { const u=users.find(u=>u.username===id&&u.role==='student'); if(u){u.password=pass;u.name=fullName;} }
@@ -4309,86 +4380,8 @@ async function saveStudent() {
       showToast('✅ تم ربط حساب الدخول الموجود بسجل المتدرب دون تغيير كلمة المرور');
     }
 
-    // ── Step 2: إعادة بناء تسجيلات الطالب محليًا بشكل نظيف ──
-    subjects.forEach((subject, si)=>{
-      subject.students=(subject.students||[]).filter(i=>i!==idx2);
-      if(grades[si]?.[idx2] && !subject.students.includes(idx2)) delete grades[si][idx2];
-    });
-
-    // ── Step 3: التسجيل من خطة الدفعة حسب الرخصة ──
-    const batchOfferings=professionalStudent?[]:subjects.map((s,i)=>({...s,idx:i})).filter(s=>
-      s.courseKey&&sameBatchName(s.batch,stdData.batch)
-    );
-    const defaultOfferingIdxs = [];
-    if(batchOfferings.length){
-      batchOfferings.forEach(offering=>{
-        const si=offering.idx;
-        const eligible=studentEligibleForOffering(stdData,offering);
-        subjects[si].students=(subjects[si].students||[]).filter(i=>i!==idx2);
-        if(eligible){
-          subjects[si].students.push(idx2);
-          defaultOfferingIdxs.push(si);
-          if(!grades[si]) grades[si]={};
-          if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-        }
-      });
-    } else {
-      // توافق مؤقت مع الهيكل القديم إلى أن تُنشأ خطة الدفعة.
-      chosenSubjs.forEach(si=>{
-        if(!isNaN(si) && subjects[si] && !subjects[si].students.includes(idx2)){
-          subjects[si].students.push(idx2);
-          defaultOfferingIdxs.push(si);
-          if(!grades[si]) grades[si]={};
-          if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-        }
-      });
-    }
-    const registeredCourseKeys=new Set(defaultOfferingIdxs.map(si=>subjects[si].courseKey).filter(Boolean));
-    const crossBatchOfferingIdxs = chosenCrossBatchSubjs.filter(si=>{
-      const subject=subjects[si];if(isNaN(si)||!subject)return false;
-      if(subject.courseKey&&registeredCourseKeys.has(subject.courseKey))return false;
-      if(subject.courseKey)registeredCourseKeys.add(subject.courseKey);return true;
-    });
-    crossBatchOfferingIdxs.forEach(si=>{
-      if(!subjects[si].students.includes(idx2)) subjects[si].students.push(idx2);
-      if(!grades[si]) grades[si]={};
-      if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-    });
-
-    // ── Step 4: Save enrollments with deterministic keys ──
-    const st_ref = students[idx2];
-    if(st_ref?._fbKey){
-      const enrollUpdates={};
-      // Delete old enrollments for this student
-      const existSnap = await fbRef('enrollments').get();
-      if(existSnap.exists()){
-        Object.entries(existSnap.val()).forEach(([k,e])=>{
-          if(e.studentKey===st_ref._fbKey) enrollUpdates['enrollments/'+k]=null;
-        });
-      }
-      // Add new enrollments — key = enr_studentFbKey_subjectFbKey (deterministic)
-      const seen = new Set();
-      defaultOfferingIdxs.forEach(si=>{
-        const subj = subjects[si];
-        if(!subj?._fbKey) return;
-        const enrKey = ('enr_'+st_ref._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-        if(!seen.has(enrKey)){
-          seen.add(enrKey);
-          enrollUpdates['enrollments/'+enrKey] = {studentKey:st_ref._fbKey, subjectKey:subj._fbKey, sourceType:'default_plan', status:'active'};
-        }
-      });
-      crossBatchOfferingIdxs.forEach(si=>{
-        const subj = subjects[si];
-        if(!subj._fbKey) return;
-        const enrKey = ('enr_'+st_ref._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-        if(!seen.has(enrKey)){
-          seen.add(enrKey);
-          enrollUpdates['enrollments/'+enrKey] = {studentKey:st_ref._fbKey, subjectKey:subj._fbKey, sourceType:'manual_cross_batch', status:'active'};
-        }
-      });
-      if(Object.keys(enrollUpdates).length>0)
-        await firebase.database().ref('/').update(enrollUpdates);
-    }
+    // ── Step 2: تسجيلات الطالب — نضيف الناقص ولا نمس ما له درجات ──
+    await syncStudentEnrollments(idx2,{previous:previousStudent,professionalStudent,chosenSubjs,chosenCrossBatchSubjs,previousCrossBatch});
     if(professionalStudent){
       const studentKey=students[idx2]._fbKey,currentProfessional=professionalEnrollmentsData?.[studentKey]?.[PROFESSIONAL_PROGRAM_ID]||{},record={...currentProfessional,status:'active',selectedTracks:currentProfessional.selectedTracks||{track_1:true,track_2:false,track_3:false},enrolledAt:currentProfessional.enrolledAt||new Date().toISOString(),enrolledBy:currentProfessional.enrolledBy||currentUser.username||'admin',updatedAt:new Date().toISOString(),updatedBy:currentUser.username||'admin'};
       await fbRef(`professionalEnrollments/${studentKey}/${PROFESSIONAL_PROGRAM_ID}`).set(record);
@@ -6287,15 +6280,21 @@ async function addProgram() {
   if (!name) return showToast('⚠️ أدخل اسم البرنامج');
   if (programsData.find(p=>p.name===name)) return showToast('⚠️ موجود مسبقاً');
   const newProg = {id:'p'+Date.now(), name, tracks:[]};
+  try { await writeProgramPath(newProg.id,{name}); }
+  catch(e){ console.error(e); return showToast('⚠️ لم يتم حفظ البرنامج. حاولي مرة أخرى.'); }
   programsData.push(newProg);
-  try { await saveProgramsToFirebase(); } catch(e){}
   document.getElementById('newProgramName').value='';
   renderProgramsList(); renderTrackSelectsInMgmt(); showToast('✓ تم إضافة البرنامج');
 }
 async function deleteProgram(pi) {
-  if (!confirm('حذف البرنامج؟')) return;
-  programsData.splice(pi,1); renderProgramsList(); renderTrackSelectsInMgmt();
-  try{await saveProgramsToFirebase();}catch(e){} showToast('✓ تم الحذف');
+  const program=programsData[pi];
+  if (!program||!confirm(`حذف برنامج «${program.name}»؟`)) return;
+  try{
+    const used=await liveStudentsMatching(st=>st.program===program.name);
+    if(used||program.tracks.some(t=>t.batches.length)) return showToast(`⚠️ لا يمكن حذف البرنامج: ${used?`فيه ${used} طالب`:'ما زالت فيه دفعات'}`,5200);
+    await writeProgramPath(program.id,null);
+  }catch(e){ console.error(e); return showToast('⚠️ تعذر الحذف، ولم يتغير شيء.'); }
+  programsData.splice(pi,1); renderProgramsList(); renderTrackSelectsInMgmt(); showToast('✓ تم الحذف');
 }
 function renderTrackSelectsInMgmt() {
   const sel=document.getElementById('trackProgramFilter'); if(!sel) return;
@@ -6321,15 +6320,22 @@ async function addTrack() {
   if (!name) return showToast('⚠️ أدخل اسم المسار');
   const pi=parseInt(piStr);
   if (programsData[pi].tracks.find(t=>t.name===name)) return showToast('⚠️ موجود مسبقاً');
-  programsData[pi].tracks.push({id:'t'+Date.now(), name, batches:[]});
-  try { await saveProgramsToFirebase(); } catch(e){}
+  const newTrack={id:'t'+Date.now(), name, batches:[]};
+  try { await writeProgramPath(`${programsData[pi].id}/tracks/${newTrack.id}`,{name}); }
+  catch(e){ console.error(e); return showToast('⚠️ لم يتم حفظ المسار. حاولي مرة أخرى.'); }
+  programsData[pi].tracks.push(newTrack);
   document.getElementById('newTrackName').value='';
   renderTracksList(); renderBatchTrackSelect(); showToast('✓ تم إضافة المسار');
 }
 async function deleteTrack(pi,ti) {
-  if (!confirm('حذف المسار؟')) return;
-  programsData[pi].tracks.splice(ti,1); renderTracksList(); renderBatchTrackSelect();
-  try{await saveProgramsToFirebase();}catch(e){} showToast('✓ تم الحذف');
+  const program=programsData[pi],track=program?.tracks[ti];
+  if (!track||!confirm(`حذف مسار «${track.name}»؟`)) return;
+  try{
+    const used=await liveStudentsMatching(st=>st.program===program.name&&st.track===track.name);
+    if(used||track.batches.length) return showToast(`⚠️ لا يمكن حذف المسار: ${used?`فيه ${used} طالب`:'ما زالت فيه دفعات'}`,5200);
+    await writeProgramPath(`${program.id}/tracks/${track.id}`,null);
+  }catch(e){ console.error(e); return showToast('⚠️ تعذر الحذف، ولم يتغير شيء.'); }
+  program.tracks.splice(ti,1); renderTracksList(); renderBatchTrackSelect(); showToast('✓ تم الحذف');
 }
 function renderBatchTrackSelect() {
   const sel=document.getElementById('batchTrackFilter'); if(!sel) return;
@@ -6346,7 +6352,7 @@ function renderBatchesList() {
   if (!val) { list.innerHTML='<div class="alert alert-info">اختر مساراً أولاً</div>'; return; }
   const [pi,ti]=val.split('_').map(Number); const track=programsData[pi].tracks[ti];
   list.innerHTML=track.batches.length?track.batches.map((b,bi)=>`
-    <div class="mgmt-item"><div><div class="mgmt-item-label">👥 دفعة ${b.name}</div>
+    <div class="mgmt-item"><div><div class="mgmt-item-label">👥 ${/^دفع/.test(b.name)?b.name:'دفعة '+b.name}</div>
       <div class="mgmt-item-sub">السنة: ${b.year}</div></div>
       <button class="btn btn-danger btn-xs" onclick="deleteBatch(${pi},${ti},${bi})">🗑️</button>
     </div>`).join(''):'<div class="alert alert-warn">لا يوجد دفعات</div>';
@@ -6360,26 +6366,33 @@ async function addBatch() {
   const [pi,ti]=val.split('_').map(Number);
   if (getAllKnownBatches().some(b=>sameBatchName(b,name))) return showToast('⚠️ اسم الدفعة مستخدم مسبقاً');
   const newBatch={id:'b'+Date.now(), name, year};
-  programsData[pi].tracks[ti].batches.push(newBatch);
+  const program=programsData[pi],track=program.tracks[ti],usesAbaPlan=!!singleAcademicPlan(track.name);
   try {
-    await saveProgramsToFirebase();
+    await writeProgramPath(`${program.id}/tracks/${track.id}/batches/${newBatch.id}`,{name,year});
   } catch(e){
-    programsData[pi].tracks[ti].batches=programsData[pi].tracks[ti].batches.filter(b=>b!==newBatch);
     console.error('Add batch error:',e);
     return showToast('⚠️ تعذر حفظ الدفعة');
   }
-  try{ await generateBatchPlan(name,false); }
-  catch(e){ console.error('Auto batch plan error:',e); }
+  track.batches.push(newBatch);
+  // المقررات الـ18 تخص مساري QBA وQASP-S فقط، ولا تُنشأ لبرامج أخرى.
+  let planReady=false;
+  if(usesAbaPlan){ try{ planReady=await generateBatchPlan(name,false); } catch(e){ console.error('Auto batch plan error:',e); } }
   document.getElementById('newBatchName').value='';
   renderBatchesList();
   populateBatchFilterDropdown();
   populateSemesterBatchSelect();
-  showToast('✓ تم إضافة الدفعة');
+  showToast(!usesAbaPlan?'✓ تم إضافة الدفعة. أضيفي مقرراتها من «المواد الدراسية».':planReady?'✓ تم إضافة الدفعة ومقرراتها':'⚠️ أُضيفت الدفعة، لكن مقرراتها لم تُنشأ. أنشئيها من «الخطط الدراسية».',4200);
 }
 async function deleteBatch(pi,ti,bi) {
-  if (!confirm('حذف الدفعة؟')) return;
-  programsData[pi].tracks[ti].batches.splice(bi,1); renderBatchesList();
-  try{await saveProgramsToFirebase();}catch(e){} showToast('✓ تم الحذف');
+  const program=programsData[pi],track=program?.tracks[ti],batch=track?.batches[bi];
+  if (!batch||!confirm(`حذف الدفعة «${batch.name}» من مسار ${track.name}؟`)) return;
+  try{
+    const shared=programsData.some(p=>p.tracks.some(t=>t!==track&&t.batches.some(b=>sameBatchName(b.name,batch.name))));
+    const used=await liveStudentsMatching(st=>sameBatchName(st.batch,batch.name)&&(!shared||st.track===track.name));
+    if(used) return showToast(`⚠️ لا يمكن حذف الدفعة: فيها ${used} طالب`,5200);
+    await writeProgramPath(`${program.id}/tracks/${track.id}/batches/${batch.id}`,null);
+  }catch(e){ console.error(e); return showToast('⚠️ تعذر الحذف، ولم يتغير شيء.'); }
+  track.batches.splice(bi,1); renderBatchesList(); showToast('✓ تم الحذف');
 }
 function switchMgmt(panel,el) {
   document.querySelectorAll('#mgmtTabs .week-tab').forEach(t=>t.classList.remove('active')); el.classList.add('active');
@@ -7253,7 +7266,7 @@ async function renderScheduleAdmin(){
   const subjSel = document.getElementById('schSubject');
   if(subjSel){
     subjSel.innerHTML = '<option value="">-- اختر مقرراً --</option>' +
-      subjects.filter(s=>s._fbKey&&Object.values(semestersData).some(t=>t.status==='active'&&(t.subjects||[]).includes(s._fbKey))).map(s=>`<option value="${s._fbKey}">${s.name}${s.batch?' — '+s.batch:''}</option>`).join('');
+      subjects.filter(s=>s._fbKey&&Object.values(semestersData).some(t=>SulukeraAcademicPolicy.termOpenForScheduling(t)&&(t.subjects||[]).includes(s._fbKey))).map(s=>`<option value="${s._fbKey}">${s.name}${s.batch?' — '+s.batch:''}</option>`).join('');
   }
   const batchSel = document.getElementById('schBatch');
   if(batchSel){
@@ -7327,7 +7340,7 @@ async function addScheduleSlot(){
   const subj = subjectRecord.name;
   const lecUser = subjectRecord;
   const lecName = lecUser ? getLecturerName(lecUser.lecturerUserId) : '';
-  const semesterEntry=Object.entries(semestersData||{}).find(([,semester])=>semester.status==='active'&&(semester.batches||[]).some(item=>sameBatchName(item,batch))&&(semester.subjects||[]).includes(subjectKey));
+  const semesterEntry=Object.entries(semestersData||{}).find(([,semester])=>SulukeraAcademicPolicy.termOpenForScheduling(semester)&&(semester.batches||[]).some(item=>sameBatchName(item,batch))&&(semester.subjects||[]).includes(subjectKey));
   if(!semesterEntry?.[1]?.startDate||!semesterEntry?.[1]?.endDate)return showToast('⚠️ اربط المقرر بفصل وحدد تاريخ بدايته ونهايته أولًا');
   const existingSlot=editingScheduleSlotKey ? scheduleData.weekly?.[editingScheduleSlotKey] : null;
   const colorIdx = Object.keys(scheduleData.weekly||{}).length % SLOT_COLORS.length;
@@ -7554,7 +7567,7 @@ function renderSemestersList(){
           </div>
           <div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;">
             <span style="font-size:11px;padding:2px 8px;background:${isActive?'var(--success-light)':'var(--bg)'};color:${isActive?'var(--success)':'var(--muted)'};border-radius:99px;font-weight:700;">
-              ${isActive?'● نشط':'○ منتهي'}
+              ${isActive?'● نشط':sem.status==='scheduled'?'○ قادم':'○ منتهي'}
             </span>
             ${batchNames.map(b=>`<span class="badge badge-student">${b}</span>`).join('')}
           </div>
@@ -7760,17 +7773,24 @@ async function enrollSemesterStudents(key){
   }
 
   const updates={};
-  targetDbStudents.forEach(([fbKey])=>{
+  // نضيف الناقص فقط، ولا نعيد كتابة تسجيل قائم ولا نسجل مقررًا خارج مسار الطالب.
+  const enrSnap=await fbRef('enrollments').get();
+  const existingPairs=new Set(Object.values(enrSnap.exists()?enrSnap.val():{}).map(item=>`${item.studentKey}|${item.subjectKey}`));
+  targetDbStudents.forEach(([fbKey,st])=>{
     semSubjectKeys.forEach(subjKey=>{
+      const subject=subjects.find(item=>item._fbKey===subjKey);
+      if(!subject||existingPairs.has(`${fbKey}|${subjKey}`)||!studentEligibleForOffering(st,subject)) return;
       const enrKey=('enr_'+fbKey+'_'+subjKey).replace(/[.#$[\]]/g,'_');
-      updates['enrollments/'+enrKey]={studentKey:fbKey, subjectKey:subjKey};
+      updates['enrollments/'+enrKey]={studentKey:fbKey, subjectKey:subjKey, sourceType:'semester', status:'active'};
     });
   });
+  const added=Object.keys(updates).length;
+  if(!added) return showToast('✅ جميع طلاب الفصل مسجلون، ولم يتغير شيء.');
 
   await firebase.database().ref('/').update(updates);
   await loadAllFromFirebase();
   renderSemestersList();
-  showToast('✅ تم تسجيل '+targetDbStudents.length+' طالب في '+semSubjectKeys.length+' مقرر');
+  showToast(`✅ تمت إضافة ${added} تسجيل ناقص`);
 }
 
 // ══════════════════════════════════════════════
@@ -7829,7 +7849,8 @@ async function saveCurriculumTemplate(){
   const updates={courseCatalog:catalog,curriculumTemplate:next};
   subjects.filter(s=>s.courseKey).forEach(s=>{
     const course=FIXED_COURSES.find(c=>c.key===s.courseKey);
-    if(!course||!s._fbKey) return;
+    // القالب للدفعات الجديدة: ما توزّع سابقًا على فصل يبقى كما هو ولا يتغير على طلابه.
+    if(!course||!s._fbKey||Number(s.semesterNo)>0) return;
     updates['subjects/'+s._fbKey+'/semesterNo']=next[s.courseKey].semesterNo;
     updates['subjects/'+s._fbKey+'/eligiblePlans']=course.eligiblePlans;
   });
@@ -7865,7 +7886,7 @@ function renderSelectedBatchPlan(){
     <tbody>${FIXED_COURSES.map((course,index)=>{
       const offering=offerings.find(s=>s.courseKey===course.key);
       return `<tr><td>${index+1}</td><td><strong>${course.name}</strong>${!offering?' <span class="badge badge-warn">لم يُنشأ</span>':''}</td>
-        <td>الفصل ${template[course.key]?.semesterNo||'—'}</td>
+        <td>الفصل ${Number(offering?.semesterNo)||template[course.key]?.semesterNo||'—'}</td>
         <td><input class="batch-plan-start-date" data-subject-key="${offering?._fbKey||''}" type="date" value="${offering?.startDate||''}" ${offering?'':'disabled'} style="min-width:145px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></td>
         <td><input class="batch-plan-end-date" data-subject-key="${offering?._fbKey||''}" type="date" value="${offering?.endDate||''}" ${offering?'':'disabled'} style="min-width:145px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></td>
         <td>${course.eligiblePlans.join(' + ')}</td>
@@ -7889,17 +7910,16 @@ async function generateBatchPlan(batch,showMessage=true){
   const existing=Object.entries(dbSubjects).filter(([,s])=>s.courseKey&&sameBatchName(s.batch,batch));
   const updates={};
   FIXED_COURSES.forEach(course=>{
-    const found=existing.find(([,s])=>s.courseKey===course.key);
-    const key=found?.[0]||offeringKeyFor(batch,course.key);
-    const old=found?.[1]||{};
-    updates['subjects/'+key]={
-      ...old,name:course.name,courseKey:course.key,batch,
+    if(existing.some(([,s])=>s.courseKey===course.key)) return; // مقرر قائم: لا يُعاد كتابته
+    updates['subjects/'+offeringKeyFor(batch,course.key)]={
+      name:course.name,courseKey:course.key,batch,
       semesterNo:template[course.key].semesterNo,
       eligiblePlans:course.eligiblePlans,
-      lecturerUserId:old.lecturerUserId||null,
+      lecturerUserId:null,
       sourceSubjectKey:''
     };
   });
+  if(!Object.keys(updates).length){ if(showMessage) showToast(`✅ مقررات ${batch} موجودة كلها، ولم يتغير شيء.`); return true; }
   await firebase.database().ref('/').update(updates);
   await loadAllFromFirebase();
   if(showMessage) showToast(`✅ تم تجهيز 18 مقررًا لدفعة ${batch}. يمكنك الآن إسناد الطلاب للمقررات.`);
@@ -8146,14 +8166,7 @@ async function loadPackagesFromFirebase(){
   }catch(e){ console.error('Load packages error:',e); }
 }
 
-async function savePackagesToFirebase(){
-  const data={};
-  packagesData.forEach(p=>{
-    const key = p._fbKey||'pkg_'+Date.now();
-    data[key]={name:p.name, price:p.price||0, subjects:p.subjects||[]};
-  });
-  await fbRef('packages').set(data);
-}
+
 
 async function addPackage(){
   const name = document.getElementById('newPkgName').value.trim();
@@ -8161,18 +8174,24 @@ async function addPackage(){
   if(!name) return showToast('⚠️ أدخل اسم الباقة');
   if(packagesData.find(p=>p.name===name)) return showToast('⚠️ الباقة موجودة مسبقاً');
   const newPkg = {_fbKey:'pkg_'+Date.now(), name, price, subjects:[]};
+  try{ await fbRef('packages/'+newPkg._fbKey).set({name,price,subjects:[]}); }
+  catch(e){ console.error(e); return showToast('⚠️ لم يتم حفظ الباقة. حاولي مرة أخرى.'); }
   packagesData.push(newPkg);
   document.getElementById('newPkgName').value='';
   document.getElementById('newPkgPrice').value='';
-  try{ await savePackagesToFirebase(); }catch(e){}
   renderPackagesList();
   showToast('✓ تم إضافة الباقة');
 }
 
 async function deletePackage(idx){
-  if(!confirm('حذف هذه الباقة؟')) return;
+  const pkg=packagesData[idx];
+  if(!pkg||!confirm(`حذف باقة «${pkg.name}»؟`)) return;
+  try{
+    const used=await liveStudentsMatching(st=>st.pkg&&(st.pkg===pkg._fbKey||st.pkg===pkg.name));
+    if(used) return showToast(`⚠️ لا يمكن حذف الباقة: مستخدمة عند ${used} طالب`,5200);
+    await fbRef('packages/'+pkg._fbKey).set(null);
+  }catch(e){ console.error(e); return showToast('⚠️ تعذر الحذف، ولم يتغير شيء.'); }
   packagesData.splice(idx,1);
-  try{ await savePackagesToFirebase(); }catch(e){}
   renderPackagesList();
   showToast('✓ تم الحذف');
 }
@@ -8229,8 +8248,10 @@ function openPkgSubjectsModal(pi){
 
 async function savePkgSubjects(){
   const checked = Array.from(document.querySelectorAll('#pkgSubjectsContainer input:checked')).map(i=>i.value);
-  packagesData[editingPkgIdx].subjects = checked;
-  try{ await savePackagesToFirebase(); }catch(e){}
+  const pkg=packagesData[editingPkgIdx];
+  try{ await fbRef(`packages/${pkg._fbKey}/subjects`).set(checked); }
+  catch(e){ console.error(e); return showToast('⚠️ لم يتم الحفظ. حاولي مرة أخرى.'); }
+  pkg.subjects = checked;
   closeModal('pkgSubjectsModal');
   renderPackagesList();
   showToast('✓ تم حفظ مقررات الباقة');
@@ -8867,7 +8888,7 @@ async function cleanDuplicateStudents(){
 
 
 </script>
-<script src="coursework-ui.js?v=20261125-background-listening"></script>
+<script src="coursework-ui.js?v=20261222-cohorts"></script>
 <link rel="stylesheet" href="admin-discussions.css?v=20261118">
 <script src="admin-discussions.js?v=20261118"></script>
 <script src="zoom-attendance-admin.js?v=20261116-recording-alerts"></script>
@@ -8918,6 +8939,7 @@ async function cleanDuplicateStudents(){
 <script src="professional-recording-policy.js?v=20261013"></script>
 <script src="professional-recording-ui.js?v=20261125-background-listening"></script>
 <link rel="stylesheet" href="platform-announcement.css?v=20261028-centered">
+<script src="cohorts-admin.js?v=20261222"></script>
 <script src="platform-announcement.js?v=20261028-corrected"></script>
 <script src="exam-schedule-archive.js?v=20261029"></script>
 <script src="professional-sheet-resources.js?v=20261101"></script>

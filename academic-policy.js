@@ -75,5 +75,22 @@
     const target=subjectKey?terms.find(([,term])=>(term.subjects||[]).includes(subjectKey)):terms.find(([,term])=>term.startDate<=today&&term.endDate>=today);
     return !!target&&target[0]===origin[0];
   }
-  root.SulukeraAcademicPolicy={resolvePlan,semesterLimit,subjectSemester,subjectAllowed,projectStage,hasRecordedGrade,canonicalSubjects,exceptionApplies};
+  // Cohort terms are stored once as "scheduled" and open/close by date. Terms with any other status are returned untouched.
+  const isoToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
+  function effectiveSemesters(semesters={},today=isoToday()){
+    const result={...semesters},openBatches=new Set();
+    Object.entries(semesters).filter(([,term])=>term?.status==='scheduled'&&term.startDate&&term.endDate).sort(([,a],[,b])=>a.startDate.localeCompare(b.startDate)).forEach(([key,term])=>{
+      if(term.endDate<today){result[key]={...term,status:'inactive'};return;}
+      const batch=normalize((term.batches||[])[0]);
+      if(term.startDate<=today||!openBatches.has(batch))result[key]={...term,status:'active'};
+      openBatches.add(batch);
+    });
+    return result;
+  }
+  function termOpenForScheduling(term,today=isoToday()){
+    if(term?.status==='active')return true;
+    if(term?.status!=='scheduled'||!term.startDate)return false;
+    return (Date.parse(term.startDate)-Date.parse(today))/86400000<=45;
+  }
+  root.SulukeraAcademicPolicy={effectiveSemesters,termOpenForScheduling,resolvePlan,semesterLimit,subjectSemester,subjectAllowed,projectStage,hasRecordedGrade,canonicalSubjects,exceptionApplies};
 })(globalThis);
