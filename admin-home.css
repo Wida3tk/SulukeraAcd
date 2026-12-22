@@ -52,3 +52,19 @@
 .admin-shell #page-students td[style*="display:flex"]{display:table-cell!important;white-space:nowrap}.admin-shell #page-students td .btn{margin-inline-end:4px}
 .cw-home-empty-icon{display:none!important}
 @media(max-width:640px){.admin-shell .topbar>div:first-child{flex:1 1 100%}.admin-shell #pageTitle{white-space:normal}}
+/* director's overview */
+.ov-scroll{overflow-x:auto}
+.admin-shell .page .ov-table{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+.admin-shell .page .ov-table :is(th,td){padding:12px 10px;border:0;border-top:1px solid var(--border);background:none;text-align:right;vertical-align:top;font-weight:400;color:var(--text);font-variant-numeric:tabular-nums}
+.admin-shell .page .ov-table thead th{border-top:0;font-size:13px;color:var(--text-muted);white-space:nowrap}
+.admin-shell .page .ov-table tbody th{font-weight:600}.admin-shell .page .ov-table tfoot :is(th,td){font-weight:600}
+.ov-table small{display:block;font-size:13px;color:var(--text-muted)}.ov-table .ah-link{padding:0;font-size:15px;font-weight:600}.ov-cohorts td strong{font-size:18px}
+.ov-none{color:var(--text-muted)}.ov-bar{display:block;max-width:150px;height:5px;margin-top:7px;border-radius:9px;background:var(--border);overflow:hidden}.ov-bar i{display:block;height:100%;background:var(--primary)}
+.ov-two{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.ov-line{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}.ov-line b{font-size:22px;font-variant-numeric:tabular-nums}.ov-line time{font-size:14px;font-weight:600}
+.ov-line strong{display:block;font-size:14px;font-weight:600}.ov-line small{display:block;font-size:13px;color:var(--text-muted)}
+.ov-note{margin:0;padding:12px 0;font-size:13px;color:var(--text-muted);border-top:1px solid var(--border)}
+.ov-periods{display:flex;flex-wrap:wrap;gap:8px 32px;padding-bottom:10px;font-size:14px}.ov-periods>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ov-periods span{color:var(--text-muted)}
+.ov-periods button{min-height:36px;padding:0 12px;border:1px solid var(--border);border-radius:9px;background:#fff;font:inherit;font-size:13px;color:var(--text);cursor:pointer}.ov-periods button:disabled{opacity:.4;cursor:default}
+.ov-page{margin-bottom:20px}
+@media(max-width:900px){.ov-two{grid-template-columns:minmax(0,1fr)}}

@@ -604,7 +604,7 @@ export async function handleCoursework(request, env, auth, path, ctx) {
     return { data: { saved: true } };
   }
   if (path === "/coursework/review" && request.method === "POST") {
-    if (s.role === "student") reject("FORBIDDEN", 403);
+    if (s.role !== "admin") reject("FORBIDDEN", 403);
     const b = await json(request),
       l = await lessonFor(env, b.lessonId, s),
       score = Number(b.score);
@@ -717,7 +717,7 @@ export async function handleCoursework(request, env, auth, path, ctx) {
     return {data:{saved:true}};
   }
   if(path === "/coursework/discussion-review" && request.method === "POST"){
-    if(s.role==="student")reject("FORBIDDEN",403);
+    if(s.role!=="admin")reject("FORBIDDEN",403);
     const b=await json(request),l=await lessonFor(env,b.lessonId,s),a=await assessmentFor(env,l,s.settings),score=Number(b.score);
     if(b.score==null||b.score===""||!Number.isFinite(score)||score<0||score>a.discussionMax)reject("INVALID_SCORE");
     if(b.attemptId){

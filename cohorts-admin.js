@@ -402,12 +402,11 @@
     const needs=needsOf(batch),terms=termsOf(batch),current=terms.find(t=>t.state==='now')||terms.find(t=>t.state==='next');
     return {batch,state:current?.state||'',needs:needs.length,first:needs[0]||'',people:trainees(activeStudentsOf(batch).length),term:current?`الفصل ${TERM_NAMES[current.no]||current.no}، ${current.state==='now'?'ينتهي':'يبدأ'} ${fmt(current.state==='now'?current.endDate:current.startDate)}`:''};
   });
-  // Fills the dashboard's cohort cards and follow-up rows; runs again once the lectures have been checked.
+  // Fills the dashboard's cohort follow-up rows; runs again once the lectures have been checked.
   function paintDashboard(data){
     if(data?.lessons){lessons=data.lessons;lessonTemplates=data.templates||[];assessmentTemplates=data.assessmentTemplates||[];lessonError='';}
-    const page=document.getElementById('page-dashboard'),cards=page?.querySelector('[data-cohort-cards]'),tasks=page?.querySelector('[data-cohort-tasks]');if(!cards||!tasks)return;
+    const page=document.getElementById('page-dashboard'),tasks=page?.querySelector('[data-cohort-tasks]');if(!tasks)return;
     const rows=summary().filter(row=>row.state==='now'||row.state==='next'),go=row=>`onclick="navTo('cohorts',null);SulukeraCohorts.open('detail',${js(row.batch)})"`;
-    cards.innerHTML=rows.length?`<div class="ah-cohorts">${rows.map(row=>`<button type="button" class="ah-cohort" ${go(row)}><span class="ah-cohort-name">${esc(row.batch)}</span><span>${esc(row.term)}</span><span>${esc(row.people)}</span></button>`).join('')}</div>`:'<p class="ah-empty">لا توجد دفعة جارية أو قادمة لها تواريخ محددة.</p>';
     tasks.innerHTML=rows.filter(row=>row.needs).map(row=>`<button type="button" class="ah-task is-warn" ${go(row)}><b>${row.needs}</b><span><strong>${esc(row.batch)}: ${row.state==='next'?'يلزم تجهيزها قبل البداية':'تحتاج متابعة'}</strong><small>${esc(row.first)}${row.needs>1?'، وغيرها':''}</small></span></button>`).join('');
   }
   // A new lecture starts from the timetable, so its date and link match what attendance and recordings look for.

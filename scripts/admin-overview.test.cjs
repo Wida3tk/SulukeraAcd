@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');require('../academic-policy.js');require('../admin-overview.js');
+const {termsOf,stageOf,cohortRows,graduates,weekHours,sunday,csv}=globalThis.SulukeraOverview._test,policy=globalThis.SulukeraAcademicPolicy;
+const term=(no,startDate,endDate,batch='A',extra={semesterNo:no})=>({startDate,endDate,batches:[batch],subjects:[`c${no*3}`],...extra});
+const subjects=Object.fromEntries(Array.from({length:18},(_,i)=>[`c${i+1}`,{courseKey:`course_${String(i+1).padStart(2,'0')}`}]));
+const semesters={a:term(3,'2026/09/01','2026/10/10'),b:term(4,'2026-11-01','2026-12-30','A',{}),c:term(5,'2027-01-10','2027-02-20'),x:term(1,'2026-11-01','2026-12-30','B')};
+const terms=termsOf('a',semesters,subjects,policy);
+assert.deepEqual(terms.map(t=>t.no),[3,4,5],'the number comes from the courses when it is not stored; slashes are accepted');
+assert.equal(stageOf(terms,4,'2026-12-01').kind,'last');assert.equal(stageOf(terms,6,'2026-12-01').kind,'now');
+assert.equal(stageOf(terms,4,'2027-01-15').kind,'project');assert.equal(stageOf(terms,6,'2027-01-01').kind,'next');assert.equal(stageOf([],4,'2027-01-01').kind,'unknown');
+const students=[{batch:'A',planType:'QASP-S'},{batch:' a ',planType:'QASP-S'},{batch:'A',planType:'QBA'},{batch:'A'},{batch:'A',planType:'QBA',off:true},{batch:'B',planType:'QBA'},{batch:'PRO-1',pro:true}];
+const rows=cohortRows({students,semesters,subjects,packages:{},policy,active:s=>!s.off,professional:s=>!!s.pro,today:'2026-12-01'}),a=rows.find(r=>r.batch==='A');
+assert.deepEqual([a.total,a.QASP,a.QBA,a.other],[4,2,1,1]);assert.equal(rows.find(r=>r.batch==='PRO-1').direct,true);
+assert.deepEqual(graduates(rows).map(g=>[g.batch,g.count,g.end]),[['A',2,'2026-12-30']],'only the licence that ends with this term');
+assert.equal(sunday('2026-12-22'),'2026-12-20');
+const data={'2026-11':{s:{meetings:{a:{startsAt:'2026-11-30T15:00:00Z',durationMinutes:60}}}},'2026-12':{s:{meetings:{b:{startsAt:'2026-12-01T15:00:00Z',durationMinutes:90},c:{startsAt:'2026-12-05T21:30:00Z',durationMinutes:60},d:{startsAt:'',durationMinutes:60}}}}};
+assert.deepEqual(weekHours(data,'2026-11-29'),{s:2.5},'a week across two months; 00:30 Riyadh on Sunday belongs to the next week');
+assert.equal(csv('=1+1'),`"'=1+1"`);console.log('PASS admin overview');

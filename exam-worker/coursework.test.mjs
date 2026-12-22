@@ -381,7 +381,7 @@ test("grade sync preserves other weeks and exam while writing 6/6/3 components",
   try{
     assert.equal((await f.call('student','/submit',{lessonId:id,answers:[1],requestId:'sync'})).data.synced,true);
     await f.call('student','/discussion',{lessonId:id,answer:'إجابة'});
-    await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:6});
+    await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:6});
     await f.call('admin','/attendance',{lessonId:id,sourceHash:'file',rows:[{studentKey:'student',percent:97}]});
     assert.equal(grade.w1_hw,6);assert.equal(grade.w1_disc,6);assert.equal(grade.w1_attend,3);
     assert.equal(grade.exam,20);assert.equal(grade.w2_hw,5);assert.equal(writes,3);
@@ -390,8 +390,8 @@ test("grade sync preserves other weeks and exam while writing 6/6/3 components",
     await assert.rejects(f.call('student','/reflection',{lessonId:id,answers:['أ','ب','ج']}),/REFLECTION_NOT_REQUIRED/);
     await f.call('admin','/attendance',{lessonId:id,sourceHash:'partial-15',rows:[{studentKey:'student',percent:15}]});
     await f.call('student','/reflection',{lessonId:id,answers:['الأول','الثاني','الثالث']});
-    await assert.rejects(f.call('teacher','/review',{lessonId:id,studentKey:'student',score:1.5}),/INVALID_SCORE/);
-    await f.call('teacher','/review',{lessonId:id,studentKey:'student',score:1});
+    await assert.rejects(f.call('admin','/review',{lessonId:id,studentKey:'student',score:1.5}),/INVALID_SCORE/);
+    await f.call('admin','/review',{lessonId:id,studentKey:'student',score:1});
     assert.equal(grade.w1_attend,1);
     grade.w1_hw=4;grade.w1_disc=5;
     f.sql.prepare("UPDATE coursework_sync SET state='pending',error='attendance-policy-20261011' WHERE lesson_id=?").run(id);
@@ -411,7 +411,7 @@ test("recorded attendance credit waits for completion of the basic homework with
   try{
     await f.call('admin','/attendance',{lessonId:id,sourceHash:'recorded',rows:[{studentKey:'student',percent:0}]});
     await f.call('student','/reflection',{lessonId:id,answers:['الفكرة','المفهوم','التطبيق']});
-    await f.call('teacher','/review',{lessonId:id,studentKey:'student',score:3});
+    await f.call('admin','/review',{lessonId:id,studentKey:'student',score:3});
     assert.equal(grade.w1_attend,0);
     await f.call('student','/submit',{lessonId:id,answers:[0],requestId:'completed-with-zero'});
     assert.equal(grade.w1_hw,0);assert.equal(grade.w1_attend,3);assert.equal(grade.exam,20);
@@ -426,9 +426,9 @@ test("six-point homework and discussion are independent; discussion review is sc
   const attempt=(await f.call('student','/submit',{lessonId:id,answers:[1],requestId:'six'})).data;
   assert.equal(attempt.score,6);
   await f.call('student','/discussion',{lessonId:id,answer:'مشاركة الطالب'});
-  await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',score:6}),/SUBJECT_ACCESS_DENIED/);
-  await assert.rejects(f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:7}),/INVALID_SCORE/);
-  await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:6,feedback:'ممتاز'});
+  await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',score:6}),/FORBIDDEN/);
+  await assert.rejects(f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:7}),/INVALID_SCORE/);
+  await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:6,feedback:'ممتاز'});
   const list=(await f.call('student','')).data;
   assert.equal(list.lessons[0].discussion.score,6);
   assert.equal(list.lessons[0].attendanceMax,3);
@@ -441,18 +441,18 @@ test('discussion improvements retain answers, keep highest score, and require sc
  const f=fixtures(),id=(await f.call('admin','/lesson',f.config)).data.id;
  f.sql.prepare('INSERT OR REPLACE INTO lesson_assessment VALUES (?,?,?,?,?)').run(id,6,3,6,'سؤال نقاش');
  await f.call('student','/discussion',{lessonId:id,answer:'الإجابة الأصلية'});
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:4,feedback:'الأولى'});
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:4,feedback:'الأولى'});
  const retry=(await f.call('student','/discussion',{lessonId:id,answer:'إجابة التحسين'})).data;
  let d=(await f.call('student','')).data.lessons[0].discussion;
  assert.equal(d.score,4);assert.equal(d.answer,'الإجابة الأصلية');assert.equal(d.history.length,2);assert.equal(d.pendingAttempt.answer,'إجابة التحسين');
  await assert.rejects(f.call('student','/discussion',{lessonId:id,answer:'تكرار'}),/DISCUSSION_IMPROVEMENT_PENDING/);
- await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:5}),/SUBJECT_ACCESS_DENIED/);
- await assert.rejects(f.call('teacher','/discussion-review',{lessonId:id,studentKey:'other',attemptId:retry.attemptId,score:5}),/DISCUSSION_ATTEMPT_ALREADY_REVIEWED/);
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:3,feedback:'أقل'});
+ await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:5}),/FORBIDDEN/);
+ await assert.rejects(f.call('admin','/discussion-review',{lessonId:id,studentKey:'other',attemptId:retry.attemptId,score:5}),/DISCUSSION_ATTEMPT_ALREADY_REVIEWED/);
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:3,feedback:'أقل'});
  d=(await f.call('student','')).data.lessons[0].discussion;assert.equal(d.score,4);assert.equal(d.pendingAttempt,null);assert.equal(d.history[1].score,3);
- await assert.rejects(f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:6}),/DISCUSSION_ATTEMPT_ALREADY_REVIEWED/);
+ await assert.rejects(f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:6}),/DISCUSSION_ATTEMPT_ALREADY_REVIEWED/);
  const second=(await f.call('student','/discussion',{lessonId:id,answer:'تحسين أعلى'})).data;
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',attemptId:second.attemptId,score:6});
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',attemptId:second.attemptId,score:6});
  d=(await f.call('student','')).data.lessons[0].discussion;assert.equal(d.score,6);assert.equal(d.answer,'تحسين أعلى');assert.equal(d.history.length,3);assert.equal(d.history[0].answer,'الإجابة الأصلية');
  await assert.rejects(f.call('student','/discussion',{lessonId:id,answer:'درجة كاملة'}),/DISCUSSION_ALREADY_REVIEWED/);
 });
@@ -463,28 +463,28 @@ test('discussion sync retains a higher recorded grade and improvement UI preserv
  f.ctx.firebaseAdminToken=async()=> 'test-token';const original=globalThis.fetch;let grade={studentKey:'student',subjectKey:'course',w1_disc:5,w1_discApproved:true,w2_hw:6,exam:40};
  globalThis.fetch=async(url,options={})=>{if(String(url).endsWith('/settings.json'))return Response.json({disc:6});if(options.method==='PUT'){grade=JSON.parse(options.body);return Response.json(grade);}return new Response(JSON.stringify(grade),{headers:{etag:'test'}});};
  try{
-  await f.call('student','/discussion',{lessonId:id,answer:'الأصلية'});await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:3});
+  await f.call('student','/discussion',{lessonId:id,answer:'الأصلية'});await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:3});
   assert.equal(grade.w1_disc,5);assert.equal(grade.exam,40);assert.equal(grade.w2_hw,6);
   const retry=(await f.call('student','/discussion',{lessonId:id,answer:'الجديدة'})).data;
   const lesson=(await f.call('student','')).data.lessons[0],context={};vm.createContext(context);vm.runInContext(readFileSync(new URL('../coursework-ui.js',import.meta.url),'utf8'),context);
   const card=context.cwDiscussionCard(lesson,true);assert.match(card,/الأصلية/);assert.match(card,/الجديدة/);assert.match(card,/تحسين قيد المراجعة/);assert.equal(card.includes('إرسال المناقشة للتحسين'),false);
-  await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:4});assert.equal(grade.w1_disc,5);
-  const next=(await f.call('student','/discussion',{lessonId:id,answer:'الأفضل'})).data;await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',attemptId:next.attemptId,score:6});assert.equal(grade.w1_disc,6);
+  await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',attemptId:retry.attemptId,score:4});assert.equal(grade.w1_disc,5);
+  const next=(await f.call('student','/discussion',{lessonId:id,answer:'الأفضل'})).data;await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',attemptId:next.attemptId,score:6});assert.equal(grade.w1_disc,6);
  }finally{globalThis.fetch=original;}
 });
 
 test('queue reviews reject stale submissions and cannot overwrite a completed review',async()=>{
  const f=fixtures(),id=(await f.call('admin','/lesson',{...f.config,discussionPrompt:'سؤال'})).data.id;
  await f.call('student','/discussion',{lessonId:id,answer:'إجابة'});const row=f.sql.prepare('SELECT * FROM academic_discussions').get();
- await assert.rejects(f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:'stale'}),/DISCUSSION_NOT_FOUND/);
+ await assert.rejects(f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:'stale'}),/DISCUSSION_NOT_FOUND/);
  assert.equal(f.sql.prepare('SELECT score FROM academic_discussions').get().score,null);
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:row.submitted_at});
- await assert.rejects(f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:row.submitted_at}),/DISCUSSION_NOT_FOUND/);
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:row.submitted_at});
+ await assert.rejects(f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:row.submitted_at}),/DISCUSSION_NOT_FOUND/);
  await f.call('student','/reflection',{lessonId:id,answers:['أ','ب','ج']});const reflection=f.sql.prepare('SELECT * FROM attendance_reflections').get();
- await assert.rejects(f.call('teacher','/review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:'stale'}),/REFLECTION_NOT_FOUND/);
+ await assert.rejects(f.call('admin','/review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:'stale'}),/REFLECTION_NOT_FOUND/);
  assert.equal(f.sql.prepare('SELECT score FROM attendance_reflections').get().score,null);
- await f.call('teacher','/review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:reflection.submitted_at});
- await assert.rejects(f.call('teacher','/review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:reflection.submitted_at}),/REFLECTION_NOT_FOUND/);
+ await f.call('admin','/review',{lessonId:id,studentKey:'student',score:1,queueReview:true,sourceSubmittedAt:reflection.submitted_at});
+ await assert.rejects(f.call('admin','/review',{lessonId:id,studentKey:'student',score:2,queueReview:true,sourceSubmittedAt:reflection.submitted_at}),/REFLECTION_NOT_FOUND/);
 });
 
 test("unlimited attempts retain best score, retries are idempotent, sync failure stays pending", async () => {
@@ -575,7 +575,7 @@ test("pending or low attendance permits reflection; lecturer reviews and attenda
     lessonId: id,
     answers: ["الفكرة", "التطبيق", "سؤال"],
   });
-  await f.call("teacher", "/review", {
+  await f.call('admin','/review', {
     lessonId: id,
     studentKey: "student",
     score: 3,
@@ -670,7 +670,7 @@ test('lecturer sees the enrolled student answers, grading progress, and scoped i
  const f=fixtures(),id=(await f.call('admin','/lesson',{...f.config,discussionPrompt:'وضح المفهوم'})).data.id;
  await f.call('student','/submit',{lessonId:id,answers:[1],requestId:'answer-visible'});
  await f.call('student','/discussion',{lessonId:id,answer:'إجابة مناقشة تخص الطالب'});
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:0,feedback:'ملاحظات المحاضر'});
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:0,feedback:'ملاحظات المحاضر'});
  f.records.grades={g:{studentKey:'student',subjectKey:'course',w1_attend:2}};
  f.sql.prepare('INSERT INTO homework_attempts VALUES (?,?,?,?,?,?,?)').run('unrelated',id,'other','unrelated','[0]',0,new Date().toISOString());
  f.sql.prepare('INSERT INTO academic_discussions (lesson_id,student_key,answer,submitted_at) VALUES (?,?,?,?)').run(id,'other','إجابة خارج قائمة الطلاب',new Date().toISOString());
@@ -681,7 +681,7 @@ test('lecturer sees the enrolled student answers, grading progress, and scoped i
  const rendered=context.cwHomeworkAnswers(report.students[0],report.lesson);assert.match(rendered,/إجابة الطالب: ب/);assert.match(rendered,/صحيحة/);assert.match(context.cwGradingProgress(context.cwReportTotals(report.students[0],report.lesson,report.discussions[0])),/3\/3/);
  assert.equal(context.cwStudentReportState({reflection:{score:3},attendance:{percent:0}}),'absent');assert.equal(context.cwStudentReportState({reflection:{score:3},result:{score:0},attendance:{percent:0}}),'reviewed');
  await assert.rejects(f.call('outsider','/report',{lessonId:id}),/SUBJECT_ACCESS_DENIED/);
- await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',score:3}),/SUBJECT_ACCESS_DENIED/);
+ await assert.rejects(f.call('outsider','/discussion-review',{lessonId:id,studentKey:'student',score:3}),/FORBIDDEN/);
 });
 test('student sees attendance and homework immediately but reviewed components wait for approval',async()=>{
  const f=fixtures(),id=(await f.call('admin','/lesson',{...f.config,discussionPrompt:'السؤال'})).data.id;
@@ -692,7 +692,7 @@ test('student sees attendance and homework immediately but reviewed components w
  f.sql.prepare('UPDATE attendance_reflections SET score=3,feedback=? WHERE lesson_id=?').run('غير معتمد',id);
  let lesson=(await f.call('student','')).data.lessons[0];assert.equal(lesson.attendance.score,2);assert.equal(lesson.recordedGrades.hw,4);assert.equal(lesson.recordedGrades.disc,null);assert.equal(lesson.discussion.score,null);assert.equal(lesson.reflection.score,null);assert.equal(lesson.reflection.feedback,'');
  const context={};vm.createContext(context);vm.runInContext(readFileSync(new URL('../coursework-ui.js',import.meta.url),'utf8'),context);const card=context.cwStudentLessonCard(lesson,1);assert.match(card,/4\/5/);assert.match(card,/<span>درجة الحضور<\/span><strong>2\/3<\/strong>/);assert.match(card,/قيد المراجعة/);assert.equal(card.includes('غير معتمد'),false);
- await f.call('teacher','/discussion-review',{lessonId:id,studentKey:'student',score:0,feedback:'معتمد'});await f.call('teacher','/review',{lessonId:id,studentKey:'student',score:0,feedback:'معتمد'});
+ await f.call('admin','/discussion-review',{lessonId:id,studentKey:'student',score:0,feedback:'معتمد'});await f.call('admin','/review',{lessonId:id,studentKey:'student',score:0,feedback:'معتمد'});
  lesson=(await f.call('student','')).data.lessons[0];assert.equal(lesson.discussion.score,0);assert.equal(lesson.reflection.score,0);assert.equal(lesson.discussion.feedback,'معتمد');assert.equal(lesson.result,null);
  assert.match(context.cwStudentLessonCard(lesson,1),/أكمل الواجب الأساسي/);
 });
@@ -749,4 +749,8 @@ test('personal recording recovery credits Walaa without lecturer review and pres
   globalThis.fetch=async(url,options={})=>{if(url.endsWith('/settings.json'))return new Response(JSON.stringify({attend:3,hw:6,disc:6}));if(url.includes('/students/'))return new Response(JSON.stringify({homeworkExtensions:{[id]:{recordingAttendanceAuto:true,closesAt:'2026-12-17T20:59:59Z'}}}));if(options.method==='PUT'){saved=JSON.parse(options.body);return new Response('{}');}return new Response(JSON.stringify({w1_attend:prior,w1_attendEntered:true,w1_hw:6,w1_disc:4,exam:40}),{headers:{etag:'test-etag'}});};
   try{await retryPendingCoursework({DB:f.DB},{firebaseAdminToken:async()=>'test'});assert.equal(saved.w1_attend,expected);assert.equal(saved.w1_hw,6);assert.equal(saved.w1_disc,4);assert.equal(saved.exam,40);assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM attendance_reflections').get().n,0);}finally{globalThis.fetch=original;}
  }
+});
+
+test('lecturers read their courses but never write a grade',async()=>{
+  for(const path of ['/discussion-review','/review'])await assert.rejects(fixtures().call('teacher',path,{lessonId:'x',studentKey:'student',score:1}),/FORBIDDEN/);
 });

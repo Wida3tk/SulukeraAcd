@@ -205,11 +205,10 @@
     }
     const active=(V(()=>students)||[]).filter(student=>typeof SulukeraStudentAccount==='undefined'||SulukeraStudentAccount.isActive(student));
     counts.cards=active.filter(st=>!st.email||!st.phone||!st.program||!st.track||!st.batch).length;
-    counts.academicadvisor=(V(()=>advisorCasesData)||[]).filter(item=>['review','follow_up','urgent'].includes(item.status)).length;
     if(typeof lecturerHoursRows==='function'){const month=todayIso().slice(0,7);counts.productivity=lecturerHoursRows(month).filter(row=>!row.recorded).length;}
     return counts;
   }
-  const BADGE_TIPS={coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',academicadvisor:'حالات بحاجة متابعة',productivity:'محاضرون بلا ساعات هذا الشهر'};
+  const BADGE_TIPS={coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',productivity:'محاضرون بلا ساعات هذا الشهر'};
   function paintNavBadges(){
     const menu=document.getElementById('navMenu');if(!menu)return;
     const counts=navBadgeCounts();

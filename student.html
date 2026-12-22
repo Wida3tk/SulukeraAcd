@@ -2031,7 +2031,7 @@ function renderStudentProfessionalGuide(){
   document.getElementById('mainContent').innerHTML=`<div class="pro-shell"><section class="pro-guide-hero"><div class="pro-kicker">دليلك في الرحلة المهنية</div><h1>شهادة إدارة السلوك التنظيمي</h1><p>رحلة مهنية متدرجة تجمع بين العلم والممارسة. يبدأ المسار بالممارس، ثم يمكن الانتقال إلى المسارات المتقدمة عند التسجيل فيها. تظهر في رحلتك الدراسية المسارات المسجل بها حسابك فقط.</p></section>
   <section><div class="card-title" style="margin-bottom:12px">المسارات الثلاثة</div><div class="pro-guide-grid">${PROFESSIONAL_TRACK_GUIDE.map((track,index)=>`<article class="pro-guide-track" style="--track-color:${track.color}"><div class="pro-guide-code">${track.code}</div><h3>${track.title}</h3><p style="font-size:12px;line-height:1.8;color:var(--muted);margin:0">${track.audience}</p><div class="pro-guide-units">${track.units.map((unit,n)=>`<div class="pro-guide-unit">${n+1}. ${unit}</div>`).join('')}</div>${track.project?'<div class="pro-project"><strong>المشروع التطبيقي</strong><div style="font-size:11px;line-height:1.7;margin-top:4px">متطلب للمسارات المتقدمة، وستظهر تعليماته ومراحله عند اعتماد التفاصيل.</div></div>':'<div class="pro-status done" style="display:inline-block;margin-top:14px">المسار الأساسي</div>'}${index?'<div style="font-size:10px;color:var(--muted);margin-top:10px">يتطلب إتمام مسار الممارس OBM-P</div>':''}</article>`).join('')}</div></section>
   <section><div class="card-title" style="margin-bottom:12px">رحلة البرنامج</div><div class="pro-guide-rules"><div class="pro-guide-rule"><strong>🎥 اللقاءات المباشرة</strong>التقِ بمقدم الوحدة في المواعيد المعلنة، وارجع إلى مواد اللقاء وتسجيله عند توفره.</div><div class="pro-guide-rule"><strong>💬 مساحة النقاش</strong>شارك رأيك في أسئلة الوحدة، ثم اطّلع على ملاحظات مقدم الوحدة وتعليقه.</div><div class="pro-guide-rule"><strong>📝 محطة الاختبار</strong>يظهر موعد الاختبار بوضوح قبل إتاحته، وتنتقل بعده إلى الخطوة التالية في رحلتك.</div></div></section>
-  <section class="pro-support-card"><div><strong style="color:#092b77">هل تحتاج إلى مساعدة؟</strong><div style="font-size:12px;color:var(--muted);line-height:1.8;margin-top:4px">أرسل بطاقة إلى المرشد الأكاديمي، ويمكنك متابعة الرد من صفحة طلباتي.</div></div><button class="btn" onclick="openProfessionalAdvisorRequest()">📝 إنشاء بطاقة للمرشد</button></section></div>`;
+  <section class="pro-support-card"><div><strong style="color:#092b77">هل تحتاج إلى مساعدة؟</strong><div style="font-size:12px;color:var(--muted);line-height:1.8;margin-top:4px">أرسل طلبًا إلى الإدارة الأكاديمية، ويمكنك متابعة الرد من صفحة طلباتي.</div></div><button class="btn" onclick="openProfessionalAdvisorRequest()">📝 إرسال طلب للإدارة</button></section></div>`;
 }
 function professionalOrderedUnits(program,enrollment){const selected=professionalSelectedTracks(enrollment);return Object.entries(program.tracks||{}).filter(([trackKey])=>selected[trackKey]).sort(([,a],[,b])=>a.order-b.order).flatMap(([trackKey,track])=>Object.entries(track.units||{}).filter(([,unit])=>unit.status==='published').sort(([,a],[,b])=>a.order-b.order).map(([unitKey,unit])=>({trackKey,track,unitKey,unit,id:`${trackKey}_${unitKey}`})));}
 function professionalUnitSessions(unit){if(unit?.sessions&&Object.keys(unit.sessions).length)return Object.entries(unit.sessions).sort(([,a],[,b])=>a.order-b.order).map(([key,session])=>({key,...session}));return [1,2,3,4,5].map(number=>({key:`session_${number}`,order:number,title:`اللقاء ${number}`,scheduledAt:number===1?(unit?.zoomAt||''):'',zoomUrl:number===1?(unit?.zoomUrl||''):'',recordingUrl:number===1?(unit?.recordingUrl||''):''}));}
@@ -2143,20 +2143,18 @@ function showLecturerView(){
 
   const lec = currentUser.data;
   document.getElementById('topbarName').textContent = lec.name;
-  document.getElementById('topbarRole').textContent = '👨‍🏫 عضو هيئة التدريس';
+  document.getElementById('topbarRole').textContent = 'محاضر';
   document.getElementById('topbarRole').className = 'user-role role-lecturer';
   const professionalUnits=getProfessionalLecturerUnits(),academicSubjects=getLecturerSubjects(),professionalOnly=professionalUnits.length>0&&!academicSubjects.length;
   const tabs=professionalOnly
     ? [{id:'professional-teaching',label:'🚀 البرامج المباشرة'},{id:'evaluation',label:'⭐ التقييم'},{id:'lecturer-requests',label:'📝 طلباتي'}]
     : [
-      { id:'home', label:'🏠 الرئيسية' },
-      { id:'courses', label:'📚 المقررات' },
-      { id:'coursework', label:'📝 رصد الدرجات' },
-      { id:'grades', label:'📊 سجل الدرجات' },
-      { id:'evaluation', label:'⭐ التقييم' },
-      { id:'lecturer-requests', label:'📝 طلباتي' },
-      { id:'schedule', label:'📅 الجدول الأسبوعي' },
-      ...(professionalUnits.length?[{id:'professional-teaching',label:'🚀 البرامج المباشرة'}]:[])
+      { id:'home', label:'الرئيسية' },
+      { id:'courses', label:'مقرراتي' },
+      { id:'schedule', label:'الجدول' },
+      { id:'evaluation', label:'تقييم المتدربين لي' },
+      { id:'lecturer-requests', label:'طلباتي' },
+      ...(professionalUnits.length?[{id:'professional-teaching',label:'البرنامج المهني'}]:[])
     ];
   if(currentUser.data.graduationProjectIds?.length)tabs.unshift({id:'graduation-supervision',label:'🎓 الإشراف على المشاريع'});
   configureAppTabs(tabs);
@@ -3202,11 +3200,13 @@ window.addEventListener('load', initFB);
 <link rel="stylesheet" href="platform-announcement.css?v=20261028-centered">
 <script src="platform-announcement.js?v=20261028-corrected"></script>
 <link rel="stylesheet" href="lecturer-grading-gate.css?v=20261102">
-<script src="lecturer-grading-gate.js?v=20261102"></script>
+<script src="lecturer-grading-gate.js?v=20261225"></script>
 <script src="december-exam-notice.js?v=20261208"></script>
 <script src="experimental-exam-graphs.js?v=20261215"></script>
 <script src="graduation-december-note.js?v=20261213-highlight"></script>
 <script src="january-term-notice.js?v=20261222"></script>
+<link rel="stylesheet" href="lecturer-portal.css?v=20261225">
+<script src="lecturer-portal.js?v=20261225"></script>
 <script src="pending-exam-notice.js?v=20261220"></script>
 <script>
 (()=>{

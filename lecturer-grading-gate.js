@@ -1,4 +1,4 @@
-/* Required grading workspace. Grades use the existing authorized review endpoints. */
+/* Grading referrals workspace for the administration; lecturers do not grade. Grades use the existing authorized review endpoints. */
 (()=>{'use strict';
  const BASE='https://sulukera-exams.ro7e-entaa.workers.dev/coursework';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,7 +31,7 @@
   host.querySelectorAll('[data-return]').forEach(b=>b.onclick=async()=>{const i=Number(b.dataset.return),t=data.referrals[i],note=host.querySelector(`[data-note="${i}"]`).value.trim();if(note.length<5)return alert('اكتب توجيهًا واضحًا للمحاضر.');b.disabled=true;try{await api('/review-queue/return',{taskKey:t.key,version:t.version,note});await load();}catch(e){alert(e.message);b.disabled=false;}});
   host.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{const t=data.referrals[Number(b.dataset.review)];data.tasks=[t];working=true;selected=t.key;kind='all';subject='';mount();render();});
  }
- function tick(){const u=user();if(!u||!['lecturer','admin'].includes(u.role)){if(owner)reset();return;}if(owner!==u){reset();owner=u;}
+ function tick(){const u=user();if(!u||u.role!=='admin'){if(owner)reset();return;}if(owner!==u){reset();owner=u;}
   if(u.role==='admin'){const page=document.getElementById('page-grades');if(page?.getClientRects().length&&!adminPanel){adminPanel=document.createElement('section');adminPanel.className='lg-admin';adminPanel.innerHTML='<h3>إحالات الرصد من المحاضرين</h3><button class="lg-button">تحديث الإحالات</button><div class="lg-admin-content" role="status">جاري التحميل…</div>';page.prepend(adminPanel);adminPanel.querySelector('button').onclick=()=>load();load();}return;}
   if(document.getElementById('lecturerSurveyOverlay')||document.querySelector('dialog[open]:not(#lecturerGradingGate)'))return;
   if(!loading&&!busy&&Date.now()>=nextCheck)load();

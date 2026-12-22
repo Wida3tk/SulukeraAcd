@@ -3,7 +3,7 @@
 (function(root){
   const PROFILES={full:'إدارة كاملة',assistant:'مساعد إداري',executive:'اطلاع فقط (المدير التنفيذي)'};
   // Pages the administrative assistant can open. Edit this list to widen or narrow her access.
-  const ASSISTANT_PAGES=['dashboard','alerts','academicadvisor','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','discussionreview','professionalstudents','professionalprogress'];
+  const ASSISTANT_PAGES=['dashboard','alerts','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','discussionreview','professionalstudents','professionalprogress'];
   const EXECUTIVE_PAGES=['dashboard'];
   const RESOLVED=['completed','rejected','issued'];
   const FOLLOW_UP_TYPES=['exam_postponement','postpone','leave'];
@@ -148,7 +148,6 @@
     const requests=(V(()=>studentRequestsData)||[]).filter(requestIsOpen).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
     const mine=requests.filter(request=>request.assignedTo===me),unassigned=requests.filter(request=>!request.assignedTo);
     const incomplete=incompleteStudents();
-    const cases=(V(()=>advisorCasesData)||[]).filter(item=>['review','follow_up','urgent'].includes(item.status));
     const month=monthKey(),missingHours=typeof lecturerHoursRows==='function'?lecturerHoursRows(month).filter(row=>!row.recorded):[];
     const doneToday=(V(()=>activityLogsData)||[]).filter(item=>item.actorUsername===me&&dayOf(item.createdAt)===today).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     const {slots,exams}=todayContext();
@@ -166,7 +165,6 @@
       <section class="ar-grid">
         ${sectionOpen('violet','card',`بطاقات طلاب ناقصة البيانات`)}<div class="ops-card-note">افتحي سجل الطالب وأكملي الحقول الناقصة</div></div><span class="ar-pill ar-neutral">${incomplete.length}</span></div>${incomplete.length?incomplete.slice(0,10).map(item=>`<div class="ar-row"><span class="ar-grow"><strong>${esc(typeof getStudentFullName==='function'?getStudentFullName(item.student):item.student.name||'—')}</strong><small>${esc(item.student.batch||'بلا دفعة')} · ينقص: ${esc(missingFields(item.student))}</small></span><button class="btn btn-sm" onclick="openStudentProfile(${item.index})">فتح السجل</button></div>`).join('')+(incomplete.length>10?`<div class="ar-note">و${incomplete.length-10} بطاقات أخرى في قائمة الطلاب.</div>`:''):'<div class="ops-empty">جميع بطاقات الطلاب النشطين مكتملة.</div>'}</section>
         <div class="ar-stack">
-          ${sectionOpen('rose','compass',`حالات المرشد الأكاديمي`)}<div class="ops-card-note">حالات بحاجة متابعة</div></div><button class="btn btn-sm" onclick="navTo('academicadvisor',null)">فتح</button></div><div class="ar-big">${cases.length}</div></section>
           ${sectionOpen('amber','clock',`ساعات ${esc(monthLabel(month))} بانتظار الإدخال`)}<div class="ops-card-note">محاضرون لم تُسجل لهم ساعات بعد · ساعات Zoom تُحسب تلقائيًا</div></div><button class="btn btn-sm" onclick="navTo('productivity',null)">إدخال الساعات</button></div>${missingHours.length?missingHours.map(row=>`<div class="ar-row"><span class="ar-grow">${esc(row.name)}</span></div>`).join(''):'<div class="ops-empty">جميع المحاضرين لديهم ساعات مسجلة هذا الشهر.</div>'}</section>
         </div>
       </section>
