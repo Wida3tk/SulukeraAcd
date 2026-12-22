@@ -2,7 +2,7 @@
 const DB_URL='https://sulukeraacd-default-rtdb.firebaseio.com',SITE='https://acd.sulukera.com',CARE='Care@sulukera.com';
 const sender=env=>env.LETTERS_FROM||`سلوكيرا <${CARE}>`;
 const PLANS=['','QASP-S','QBA'];
-const TYPES=['study','started','training','supervision','recommendation'],EDITABLE=['draft','returned'];
+const TYPES=['study','started','training','supervision'],EDITABLE=['draft','returned'];
 const REQUEST_STATUS={draft:'certificate_draft',returned:'certificate_draft',submitted:'awaiting_stamp',issued:'issued',rejected:'rejected',revoked:'revoked'};
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const text=(value,max,name,required=true)=>{const result=String(value??'').replace(/\r/g,'').trim();if((required&&!result)||result.length>max)fail('INVALID_'+name);return result;};
