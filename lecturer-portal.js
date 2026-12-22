@@ -7,6 +7,7 @@
   const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'}),clean=v=>String(v||'').slice(0,10).replace(/\//g,'-');
   const count=n=>n===0?'لا يوجد متدربون':n===1?'متدرب واحد':n===2?'متدربان':n<=10?`${n} متدربين`:`${n} متدربًا`;
   const P=window.SulukeraPosters;
+  let asked=[],answers={};
   let view='',lessons=null,failed=false,loadedFor=null;
   function period(s){const term=Object.values(dbData.semesters||{}).find(t=>(t.subjects||[]).includes(s.key));return {start:clean(s.startDate||term?.startDate),end:clean(s.endDate||term?.endDate)};}
   function mine(){
@@ -21,9 +22,25 @@
     const list=mine(),slots=getLecturerScheduleSlots(),next=getNextUpcomingSlot(slots.filter(s=>clean(s.termStartDate)<=today()))||slots[0],now=list.filter(s=>s.rank===0),shown=now.length?now:list.filter(s=>s.rank===1);
     host().innerHTML=`<div class="lp"><h1>أهلًا، ${esc(currentUser.data?.name||'')}</h1>
       <section class="lp-next"><div><span>المحاضرة القادمة</span><h2>${next?esc(next.subject):'لا توجد محاضرة في الجدول'}</h2>${next?`<p>${esc([next.day,to12h(next.timeStart||''),next.batch].filter(Boolean).join('، '))}</p>`:'<p>تظهر هنا بعد أن تعتمد الإدارة الجدول.</p>'}</div>${next?link('دخول Zoom',next.room,'is-main')||'<span>لم يُضف الرابط بعد</span>':''}</section>
+      <section data-asked hidden></section>
       <section><h2>${now.length?'المقررات الجارية':'المقررات القادمة'}</h2>${shown.length?`<div class="lp-courses">${shown.map(card).join('')}</div>`:'<p class="lp-muted">لا توجد مقررات جارية أو قادمة.</p>'}</section>
       <section><h2>جدولي الأسبوعي</h2>${slots.length?slots.map(slotRow).join(''):'<p class="lp-muted">لا يوجد جدول معتمد حاليًا.</p>'}</section></div>`;
-    bind();
+    bind();void questions();
+  }
+  // Questions the administration forwarded. The answer goes back to the administration, which sends it to the trainee.
+  const KINDS={content:'المحتوى العلمي',homework:'الواجب',access:'الرابط أو التسجيل',other:'أمر آخر'};
+  async function questions(){
+    const owner=currentUser;
+    try{const data=await secureExamRequest('/inquiries');if(owner!==currentUser)return;asked=data.inquiries||[];paintQuestions();}catch(e){console.warn('inquiries',e.message);}
+  }
+  function paintQuestions(){
+    const box=host().querySelector('[data-asked]');if(!box)return;box.hidden=!asked.length;
+    box.innerHTML=!asked.length?'':`<h2>أسئلة بانتظار ردك</h2>${asked.map(q=>`<form class="lp-ask" data-ask="${esc(q.id)}"><p class="lp-muted">${esc([q.studentName,q.subjectName,q.lecture?`المحاضرة ${q.lecture}`:'',q.batch,KINDS[q.kind]].filter(Boolean).join('، '))}</p><p class="lp-question">${esc(q.question)}</p>${q.clarification?`<p class="lp-muted">الرد السابق</p><p class="lp-question">${esc(q.reply)}</p><p class="lp-muted">يحتاج المتدرب توضيحًا</p><p class="lp-question">${esc(q.clarification)}</p>`:''}${q.note?`<p class="lp-note">ملاحظة الإدارة: ${esc(q.note)}</p>`:''}<label>ردك<textarea rows="5" maxlength="4000" required>${esc(answers[q.id]??q.draft??'')}</textarea></label><p class="lp-error" role="alert"></p><button class="lp-link is-main">إرسال الرد إلى الإدارة</button></form>`).join('')}<p class="lp-muted">تراجع الإدارة الرد ثم ترسله إلى المتدرب.</p>`;
+    box.querySelectorAll('[data-ask]').forEach(form=>{const q=asked.find(x=>x.id===form.dataset.ask),area=form.querySelector('textarea'),send=form.querySelector('button'),error=form.querySelector('.lp-error');area.oninput=()=>{answers[q.id]=area.value;};form.onsubmit=async event=>{
+      event.preventDefault();if(send.disabled)return;send.disabled=true;error.textContent='';const owner=currentUser;
+      try{const data=await secureExamRequest('/inquiries/draft',{method:'POST',body:JSON.stringify({id:q.id,version:q.version,text:area.value})});if(owner!==currentUser)return;delete answers[q.id];asked=data.inquiries||[];paintQuestions();toast('وصل ردك إلى الإدارة');}
+      catch(e){console.error(e);if(['INQUIRY_CHANGED','INQUIRY_NOT_FOUND'].includes(e.message))error.textContent='لم يعد هذا السؤال بانتظار ردك. حدّث الصفحة.';else error.textContent='تعذر الإرسال. تحقق من الاتصال ثم حاول مرة أخرى.';send.disabled=false;}
+    };});
   }
   function courses(){
     if(view)return course();

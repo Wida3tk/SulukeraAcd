@@ -310,7 +310,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
 <link rel="stylesheet" href="admin-shell.css?v=20261119-brand">
 <link rel="stylesheet" href="admin-roles.css?v=20261224">
-<link rel="stylesheet" href="admin-home.css?v=20261227">
+<link rel="stylesheet" href="admin-home.css?v=20261229">
 </head>
 <body>
 
@@ -487,6 +487,9 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 
       <!-- CERTIFICATE LAB (ADMIN TRIAL ONLY) -->
       <div class="page" id="page-certificates"><div id="certificateLabContent"></div></div>
+
+      <!-- INQUIRIES -->
+      <div class="page" id="page-inquiries"><div id="inquiriesContent"></div></div>
 
       <!-- CARDS -->
       <div class="page" id="page-cards">
@@ -2634,6 +2637,7 @@ const navConfig = {
     {id:'batchplans',icon:'🧩',label:'خطط الدفعات والمقررات'},
     {id:'semesters',icon:'🗓️',label:'الفصول الدراسية'},
     {id:'alerts',icon:'🔔',label:'التنبيهات'},
+    {id:'inquiries',icon:'💬',label:'الاستفسارات'},
     {id:'certificates',icon:'📄',label:'الإفادات والخطابات'},
     {id:'schedule',icon:'📅',label:'الجدول الأكاديمي'},
     {id:'exams',icon:'📝',label:'الاختبارات'},
@@ -2661,6 +2665,7 @@ const EXAM_API_BASE='https://sulukera-exams.ro7e-entaa.workers.dev';
 const adminNavGroups=[
   {id:'followup',icon:'🔎',label:'المتابعة',items:[
     {id:'alerts',icon:'🔔',label:'الطلبات والتنبيهات'},
+    {id:'inquiries',icon:'💬',label:'الاستفسارات'},
     {id:'schedule',icon:'📅',label:'الجدول'},
     {id:'productivity',icon:'⏱️',label:'ساعات المشرفين'}
   ]},
@@ -2748,7 +2753,7 @@ const pageTitles={
   performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة المتدربين',
   'student-profile':'سجل الطالب',cards:'بطاقات المتدربين',users:'المحاضرون والمستخدمون',
   grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'ساعات المشرفين',
-  settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات والخطابات',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
+  settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات والخطابات',inquiries:'الاستفسارات',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
 };
 function navTo(pageId, el) {
   if(typeof adminPageAllowed==='function'&&!adminPageAllowed(pageId)){showToast('⚠️ هذه الصفحة غير متاحة لهذا الحساب');pageId='dashboard';el=null;}
@@ -2821,6 +2826,7 @@ function refreshPage(p) {
   if (p==='semesters') renderSemestersPage();
   if (p==='alerts') renderAlertsPage();
   if (p==='certificates') renderCertificateLab();
+  if (p==='inquiries') renderInquiriesPage();
 }
 
 // ══════════════════════════════════════════════
@@ -3017,6 +3023,7 @@ function renderAdminDashboard(){
     <div class="ah-main">
       <section class="ah-panel ah-attention"><header><h3>يحتاج متابعة</h3>${typeof refreshSmartAlerts==='function'?'<button type="button" class="ah-link" onclick="refreshSmartAlerts()">تحديث</button>':''}</header>
         <div data-recording-slot></div>
+        <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div>
         <div data-cohort-tasks></div>
         ${actions.map(task).join('')}
         ${typeof smartAlertsCard==='function'?smartAlertsCard({bare:true}):''}
@@ -8566,9 +8573,10 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="letter-document.css?v=20261226">
 <script src="letter-document.js?v=20261228"></script>
 <script src="letters-admin.js?v=20261227"></script>
-<script src="admin-roles.js?v=20261226"></script>
-<script src="admin-smart.js?v=20261225"></script>
-<script src="admin-shell.js?v=20261224"></script>
+<script src="inquiries-admin.js?v=20261229"></script>
+<script src="admin-roles.js?v=20261229"></script>
+<script src="admin-smart.js?v=20261229"></script>
+<script src="admin-shell.js?v=20261229"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>

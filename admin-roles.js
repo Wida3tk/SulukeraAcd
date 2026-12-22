@@ -3,7 +3,7 @@
 (function(root){
   const PROFILES={full:'إدارة كاملة',assistant:'مساعد إداري',executive:'اطلاع فقط (المدير التنفيذي)'};
   // Pages the administrative assistant can open. Edit this list to widen or narrow her access.
-  const ASSISTANT_PAGES=['dashboard','alerts','productivity','students','student-profile','cards','certificates','studentpreview','schedule','exams','coursework','discussionreview','professionalstudents','professionalprogress'];
+  const ASSISTANT_PAGES=['dashboard','alerts','inquiries','productivity','students','student-profile','cards','certificates','studentpreview','schedule','exams','coursework','discussionreview','professionalstudents','professionalprogress'];
   const EXECUTIVE_PAGES=['dashboard'];
   const RESOLVED=['completed','rejected','issued','revoked'];
   const FOLLOW_UP_TYPES=['exam_postponement','postpone','leave'];
@@ -157,6 +157,7 @@
     const firstName=String(V(()=>currentUser)?.name||'').split(' ')[0];
     return `<div class="ops-dashboard ar-dashboard">
       <header class="ar-hero"><div class="ar-hero-text"><div class="ar-hero-date">${esc(new Intl.DateTimeFormat('ar-SA-u-nu-latn',{weekday:'long',day:'numeric',month:'long',calendar:'gregory',timeZone:'Asia/Riyadh'}).format(new Date()))}</div><h2 class="ar-hero-title">${greeting()} يا ${esc(firstName)}</h2><p class="ar-hero-line">${mine.length?`عندك ${mine.length} ${mine.length===1?'طلب مسند':'طلبات مسندة'} اليوم${doneToday.length?`، وأنجزتِ ${doneToday.length} حتى الآن`:''}. خطوة خطوة.`:doneToday.length?`أنجزتِ ${doneToday.length} ${doneToday.length===1?'إجراء':'إجراءات'} اليوم، ولا توجد طلبات مسندة متبقية.`:'لا توجد طلبات مسندة إليكِ الآن. ابدئي ببطاقات الطلاب الناقصة.'}</p>${mine.length+doneToday.length?`<div class="ar-hero-progress"><div class="ar-hero-bar"><span style="width:${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}%"></span></div><span>${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}% من مهام اليوم</span></div>`:''}</div><div class="ar-hero-art" aria-hidden="true"><i></i><i></i><i></i></div></header>
+      <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div>
       <section class="ar-kpis">${kpi('مسندة إليكِ',mine.length,mine.length?'طلبات مفتوحة':'لا توجد طلبات مسندة','blue','inbox',"navTo('alerts',null)")}${kpi('طلبات غير مسندة',unassigned.length,'بانتظار قرار الإدارة','amber','user',"navTo('alerts',null)")}${kpi('بطاقات ناقصة',incomplete.length,'طلاب نشطون ببيانات ناقصة','violet','card',"navTo('students',null)")}${kpi('أنجزتِها اليوم',doneToday.length,'إجراءات مسجلة باسمك','green','check')}${kpi('اليوم',slots.length+exams.length,`${slots.length} محاضرة · ${exams.length} اختبار مفتوح`,'teal','calendar')}</section>
       <section class="ar-grid">
         ${sectionOpen('blue','inbox',`الطلبات المسندة إليكِ`)}<div class="ops-card-note">الأقدم أولًا · تُغلق من صفحة الطلبات والتنبيهات</div></div></div>${mine.length?mine.map(requestRow).join(''):'<div class="ops-empty">لا توجد طلبات مسندة إليكِ حاليًا.</div>'}${unassigned.length?`<div class="ar-note">يوجد ${unassigned.length} طلب غير مسند بانتظار قرار الإدارة.</div>`:''}</section>

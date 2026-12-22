@@ -71,7 +71,7 @@
 
   /* ---------- small pieces ---------- */
   const icon=p=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-  const ICONS={home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',courses:'<path d="M12 6C10 4.700 7 4.500 4 5v13c3-.5 6-.3 8 1 2-1.300 5-1.500 8-1V5c-3-.5-6-.3-8 1zM12 6v13"/>',grades:'<path d="M6 20v-7M12 20V5M18 20v-10"/>',schedule:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',achievement:'<path d="M7 21V4h10v17M4 21h16M10 8h.01M14 8h.01M10 12h.01M14 12h.01M10 16h.01M14 16h.01"/>',exams:'<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',transcript:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',requests:'<path d="M4 5h16v11H9l-5 4z"/>',policies:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',account:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/>','graduation-project':'<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',professional:'<path d="M4 5h16v11H4zM9 20h6M10 8.500l4 2-4 2z"/>',password:'<path d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3"/>',logout:'<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',more:'<path d="M5 7h14M5 12h14M5 17h14"/>'};
+  const ICONS={inquiries:'<path d="M21 12a8 8 0 0 1-11.700 7.100L4 20l1-4.600A8 8 0 1 1 21 12M9.500 10a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .7-1 1.200M12 16h.01"/>',home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',courses:'<path d="M12 6C10 4.700 7 4.500 4 5v13c3-.5 6-.3 8 1 2-1.300 5-1.500 8-1V5c-3-.5-6-.3-8 1zM12 6v13"/>',grades:'<path d="M6 20v-7M12 20V5M18 20v-10"/>',schedule:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',achievement:'<path d="M7 21V4h10v17M4 21h16M10 8h.01M14 8h.01M10 12h.01M14 12h.01M10 16h.01M14 16h.01"/>',exams:'<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',transcript:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',requests:'<path d="M4 5h16v11H9l-5 4z"/>',policies:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',account:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/>','graduation-project':'<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',professional:'<path d="M4 5h16v11H4zM9 20h6M10 8.500l4 2-4 2z"/>',password:'<path d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3"/>',logout:'<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',more:'<path d="M5 7h14M5 12h14M5 17h14"/>'};
   const chevron=icon('<path d="M15 5l-7 7 7 7"/>');
   const button=(text,call,cls='')=>`<button type="button" class="cin-btn ${cls}" onclick="${esc(call)}">${text}</button>`;
   const link=(text,href,cls='')=>`<a class="cin-btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
@@ -102,6 +102,7 @@
     const requests=getStudentRequests().filter(r=>!r.status||r.status==='pending').length,failing=list.find(x=>x.stage!=='next'&&isFailingGrade(x.grade)),semester=getCurrentSemesterForBatch(currentUser.data.batch),upcoming=exams().slice(0,4),watch=watching(list);
     const homework=list.flatMap(x=>x.open.map(l=>({x,l}))).sort((a,b)=>Date.parse(a.l.closes_at)-Date.parse(b.l.closes_at));
     const alerts=[
+      ...(root.SulukeraInquiries?.alerts()||[]).map(q=>row({course:list.find(y=>y.key===q.subjectKey),title:'تم الرد على استفسارك',text:esc(q.subjectName),call:`SulukeraCinema.course(${arg(q.subjectKey)},0,true)`})),
       failing&&row({course:failing,title:'مقرر يحتاج متابعة',text:`${esc(failing.name)}: ${failing.total} من 100`,call:"SulukeraCinema.go('grades')",alert:true}),
       ...upcoming.map(x=>{const course=list.find(y=>y.key===x.subjectKey);return row({course,title:`اختبار ${esc(x.subjectName||course?.name||'المقرر')}`,text:`${relative(clean(x.date))}، ${to12h(x.startTime)} إلى ${to12h(x.endTime)}`,call:"SulukeraCinema.go('exams')"});}),
       ...homework.slice(0,5).map(({x,l})=>row({course:x,title:`واجب المحاضرة ${l.week}`,text:`${esc(x.name)}، التسليم ${stamp(l.closes_at)}`,call:`SulukeraCinema.course(${arg(x.key)},${Number(l.week)})`})),
@@ -116,11 +117,13 @@
   function home(){
     const draw=()=>{const list=courses(),next=lectures(list);return [homeHero(list,next),homeRest(list,next)];};
     host().innerHTML=draw().join('');
-    const user=currentUser,first=host().querySelector('.cin-rest');
-    loadCoursework().then(()=>{ // refresh in place so notices added by other scripts stay
-      if(currentUser!==user||!active||currentAppTab!=='home'||!first.isConnected)return;
-      const [top,rest]=draw();host().querySelector('.cin-hero').outerHTML=top;first.outerHTML=rest;
-    }).catch(error=>console.warn('cinema home coursework',error.message));
+    const user=currentUser;let shown=host().querySelector('.cin-rest');
+    const refresh=()=>{ // refresh in place so notices added by other scripts stay
+      if(currentUser!==user||!active||currentAppTab!=='home'||!shown.isConnected)return;
+      const [top,rest]=draw();host().querySelector('.cin-hero').outerHTML=top;shown.outerHTML=rest;shown=host().querySelector('.cin-rest');
+    };
+    loadCoursework().then(refresh).catch(error=>console.warn('cinema home coursework',error.message));
+    root.SulukeraInquiries?.load().then(items=>{if(items.some(q=>q.unread))refresh();}).catch(error=>console.warn('cinema home inquiries',error.message));
   }
 
   /* ---------- courses and course page ---------- */
@@ -154,8 +157,8 @@
     const lecturer=x.stage==='next'?'':getLecturerName(x.subject.lecturerUserId),solved=x.lessons.filter(doneHomework).length,lecture=next.find(n=>n.course===x),exam=exams().find(e=>e.subjectKey===x.key),foreign=x.subject.batch&&!x.subject._withinPlan&&!sameBatchName(x.subject.batch,currentUser.data.batch);
     const meta=[termName(x.term),lecturer&&lecturer!=='—'?esc(lecturer):'',x.lessons.length?`${solved} من 4 واجبات`:'',foreign?'تسجيل من دفعة أخرى':''].filter(Boolean).join('، ');
     const back=`<button type="button" class="cin-back" onclick="SulukeraCinema.list()" aria-label="رجوع إلى مقرراتي">${icon('<path d="M9 5l7 7-7 7"/>')}</button>`;
-    return hero(x,lecture?(lecture.live?'مباشر الآن':`${relative(lecture.day)}، ${to12h(lecture.slot.timeStart||'18:00')}`):x.stage==='next'?esc(status(x)):'',esc(x.name),`<span class="cin-meta">${meta}</span>${lecture?joinButton(lecture):''}`,back)+`<div class="cin-rest cin-cols"><div>${x.live?section('المحاضرات',[1,2,3,4].map(w=>lessonRow(x.lessons.find(l=>l.week===w),w)).join('')):`<p class="cin-empty">${x.stage==='next'?'يفتح هذا المقرر تلقائيًا في موعده، وتظهر محاضراته وواجباته هنا.':'لا توجد محاضرات منشورة لهذا المقرر حاليًا.'}</p>`}</div><div>
-      ${exam?section('الاختبار النهائي',row({course:x,title:relative(clean(exam.date)),text:`${to12h(exam.startTime)} إلى ${to12h(exam.endTime)}`,call:"SulukeraCinema.go('exams')"})):''}${x.recorded?section('درجاتك في المقرر',gradeDetail(x)):''}</div></div>`;
+    return hero(x,lecture?(lecture.live?'مباشر الآن':`${relative(lecture.day)}، ${to12h(lecture.slot.timeStart||'18:00')}`):x.stage==='next'?esc(status(x)):'',esc(x.name),`<span class="cin-meta">${meta}</span>${lecture?joinButton(lecture):''}${x.stage!=='next'&&root.SulukeraInquiries?root.SulukeraInquiries.button(x.key):''}`,back)+`<div class="cin-rest cin-cols"><div>${x.live?section('المحاضرات',[1,2,3,4].map(w=>lessonRow(x.lessons.find(l=>l.week===w),w)).join('')):`<p class="cin-empty">${x.stage==='next'?'يفتح هذا المقرر تلقائيًا في موعده، وتظهر محاضراته وواجباته هنا.':'لا توجد محاضرات منشورة لهذا المقرر حاليًا.'}</p>`}</div><div>
+      ${exam?section('الاختبار النهائي',row({course:x,title:relative(clean(exam.date)),text:`${to12h(exam.startTime)} إلى ${to12h(exam.endTime)}`,call:"SulukeraCinema.go('exams')"})):''}${x.recorded?section('درجاتك في المقرر',gradeDetail(x)):''}${root.SulukeraInquiries?root.SulukeraInquiries.section(x.key):''}</div></div>`;
   }
 
   /* ---------- grades ---------- */
@@ -251,7 +254,7 @@
     const line=(id,label,call)=>`<button type="button" class="cin-row" onclick="${esc(call||`SulukeraCinema.go('${id}')`)}"><i class="cin-icon">${icon(ICONS[id]||ICONS.more)}</i><span class="cin-row-text"><strong>${label}</strong></span><span class="cin-row-side">${chevron}</span></button>`;
     const rest=items.filter(i=>!MAIN.includes(i.id)),order=['exams','transcript','graduation-project','professional','requests','policies','account'];
     rest.sort((a,b)=>(order.indexOf(a.id)+99)%99-(order.indexOf(b.id)+99)%99);
-    host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${[currentUser.data.id,currentUser.data.batch,currentUser.data.planType].filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${line('achievement','إنجازي')}${rest.map(i=>line(i.id,esc(text(i.label)))).join('')}</div><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
+    host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${[currentUser.data.id,currentUser.data.batch,currentUser.data.planType].filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${line('achievement','إنجازي')}${root.SulukeraInquiries?line('inquiries','استفساراتي','SulukeraInquiries.all()'):''}${rest.map(i=>line(i.id,esc(text(i.label)))).join('')}</div><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
   }
 
   /* ---------- navigation ---------- */
@@ -275,10 +278,11 @@
     }else switchAppTab(id,getAppTabButtonById(id));
     root.scrollTo(0,0);
   }
-  function course(key,week=0){
+  function course(key,week=0,inquiries=false){
     if(tab==='courses'&&cw&&cwData===cw){openCourse=key;openWeek=week;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);}
     else{pending={key,week};go('courses');}
     if(week)focusWeek();
+    if(inquiries)setTimeout(()=>host().querySelector('[data-inquiries]')?.scrollIntoView({block:'center'}),600);
   }
   function focusWeek(){const el=host().querySelector('.cin-lesson:has(details[open])');if(el)el.scrollIntoView({block:'start'});}
   function watch(id){
