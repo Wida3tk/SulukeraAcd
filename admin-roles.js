@@ -30,7 +30,11 @@
   function visibleAdminNavGroups(){
     const profile=adminProfile();
     if(!profile||profile==='full')return adminNavGroups;
-    return adminNavGroups.map(group=>({...group,items:group.items.filter(item=>adminPageAllowed(item.id))})).filter(group=>group.items.length);
+    return adminNavGroups.map(group=>({...group,items:group.items.flatMap(item=>{
+      if(!item.tabs)return adminPageAllowed(item.id)?[item]:[];
+      const tabs=item.tabs.filter(tab=>adminPageAllowed(tab.id));
+      return tabs.length?[{...item,id:tabs[0].id,label:tabs.length===1?tabs[0].label:item.label,tabs}]:[];
+    })})).filter(group=>group.items.length);
   }
   function adminDashboardLabel(){return isAssistant()?'مهامي اليوم':isExecutive()?'الوضع العام':'لوحة التحكم';}
 
@@ -54,7 +58,7 @@
   }
   function assigneeName(username){
     if(!username)return '';
-    if(username===V(()=>currentUser)?.username)return 'أنتِ';
+    if(username===V(()=>currentUser)?.username)return 'أنت';
     return staffAssignees().find(user=>user.username===username)?.name||username;
   }
   function requestAssignControl(request){
@@ -64,7 +68,7 @@
       return `<label class="ar-assign"><span>المسؤول</span><select onchange="assignStudentRequest('${esc(request._fbKey)}',this.value)">${options.join('')}</select></label>`;
     }
     if(!request.assignedTo)return '<span class="badge badge-warn">غير مسند</span>';
-    return request.assignedTo===V(()=>currentUser)?.username?'<span class="badge badge-admin">مسند إليكِ</span>':`<span class="badge badge-info">مسند إلى ${esc(assigneeName(request.assignedTo))}</span>`;
+    return request.assignedTo===V(()=>currentUser)?.username?'<span class="badge badge-admin">مسند إليك</span>':`<span class="badge badge-info">مسند إلى ${esc(assigneeName(request.assignedTo))}</span>`;
   }
   async function assignStudentRequest(requestKey,username){
     if(adminProfile()!=='full')return showToast('⚠️ الإسناد متاح للإدارة فقط');
@@ -126,14 +130,9 @@
   // ── shared data
   function todayContext(){
     const now=new Date(),todayIso=riyadhDate(now),todayName=new Intl.DateTimeFormat('ar-SA',{weekday:'long',timeZone:'Asia/Riyadh'}).format(now);
-    const slots=Object.values(V(()=>scheduleData)?.weekly||{}).filter(slot=>slot.active!==false&&!slot.archivedAt&&slot.day===todayName&&(!slot.termStartDate||todayIso>=slot.termStartDate)&&(!slot.termEndDate||todayIso<=slot.termEndDate)).sort((a,b)=>String(a.timeStart||'').localeCompare(String(b.timeStart||'')));
+    const slots=Object.values(V(()=>scheduleData)?.weekly||{}).filter(slot=>typeof slotRunsOn==='function'?slotRunsOn(slot,todayIso):slot.active!==false&&!slot.archivedAt&&slot.day===todayName).sort((a,b)=>String(a.timeStart||'').localeCompare(String(b.timeStart||'')));
     const exams=Object.values(V(()=>examSchedulesData)||{}).filter(exam=>{if(exam.published===false||!exam.date||!exam.startTime||!exam.endTime)return false;const open=new Date(`${exam.date}T${String(exam.startTime).slice(0,5)}:00+03:00`),close=new Date(`${exam.date}T${String(exam.endTime).slice(0,5)}:00+03:00`);return now>=open&&now<=close;});
     return {todayIso,todayName,slots,exams};
-  }
-  function todayCard(){
-    const {todayIso,todayName,slots,exams}=todayContext();
-    const rows=[...exams.map(exam=>`<div class="ar-row"><span class="ar-time">—</span><span class="ar-grow"><strong>${esc(exam.subjectName||exam.title||'اختبار')}</strong><small>مفتوح الآن حتى ${esc(String(exam.endTime).slice(0,5))}</small></span><span class="ar-pill ar-good">مفتوح الآن</span></div>`),...slots.map(slot=>`<div class="ar-row"><span class="ar-time">${esc(slot.timeStart||'—')}</span><span class="ar-grow"><strong>${esc(slot.subject||'—')}</strong><small>${esc(slot.batch||'—')} · ${esc(slot.lecturer||'محاضر غير محدد')}</small></span></div>`)];
-    return `${sectionOpen('teal','calendar',`اليوم`)}<div class="ops-card-note">${esc(todayName)} · ${esc(todayIso)} · بتوقيت الرياض</div></div></div>${rows.length?rows.join(''):'<div class="ops-empty">لا توجد محاضرات أو اختبارات مفتوحة اليوم.</div>'}</section>`;
   }
   function incompleteStudents(){
     return (V(()=>students)||[]).map((student,index)=>({student,index})).filter(item=>(typeof SulukeraStudentAccount==='undefined'||SulukeraStudentAccount.isActive(item.student))&&(!item.student.email||!item.student.phone||!item.student.program||!item.student.track||!item.student.batch));
@@ -142,34 +141,45 @@
   const kpi=(label,value,sub,tone='blue',icon='spark',action='',extra='')=>`<${action?'button':'div'} class="ar-kpi ar-tone-${tone}" ${action?`onclick="${action}"`:''}><div class="ar-kpi-top">${ic(icon)}<span class="ar-kpi-label">${label}</span></div><div class="ar-kpi-value">${value}</div>${extra}<div class="ar-kpi-sub">${sub}</div></${action?'button':'div'}>`;
   function greeting(){const hour=Number(new Intl.DateTimeFormat('en-US',{hour:'numeric',hour12:false,timeZone:'Asia/Riyadh'}).format(new Date()));return hour<12?'صباح الخير':'مساء الخير';}
 
-  // ── assistant dashboard
+  // ── assistant dashboard: same calm surface as the director's, limited to her own work
   function assistantDashboardHtml(){
-    const me=V(()=>currentUser)?.username,today=riyadhDate();
-    const requests=(V(()=>studentRequestsData)||[]).filter(requestIsOpen).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
-    const mine=requests.filter(request=>request.assignedTo===me),unassigned=requests.filter(request=>!request.assignedTo);
+    const me=V(()=>currentUser)?.username,today=riyadhDate(),names=list=>list.slice(0,3).join('، ')+(list.length>3?'، وغيرهم':'');
+    // Letter requests have their own row, filled by the letters page.
+    const requests=(V(()=>studentRequestsData)||[]).filter(request=>requestIsOpen(request)&&request.type!=='certificate_request').sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+    const mine=requests.filter(request=>request.assignedTo===me),unassigned=requests.filter(request=>!request.assignedTo),old=mine.filter(request=>daysAgo(request.createdAt)>=3).length;
     const incomplete=incompleteStudents();
-    const month=monthKey(),missingHours=typeof lecturerHoursRows==='function'?lecturerHoursRows(month).filter(row=>!row.recorded):[];
+    const missingHours=typeof lecturerHoursRows==='function'?lecturerHoursRows(monthKey()).filter(row=>!row.recorded):[];
     const doneToday=(V(()=>activityLogsData)||[]).filter(item=>item.actorUsername===me&&dayOf(item.createdAt)===today).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     const {slots,exams}=todayContext();
-    const studentName=request=>{const student=(V(()=>students)||[]).find(item=>item._fbKey===request.studentKey);return student&&typeof getStudentFullName==='function'?getStudentFullName(student):'طالب';};
-    const ageLabel=iso=>{const d=Math.floor(daysAgo(iso));return Number.isFinite(d)?(d<1?'اليوم':`منذ ${d} يوم`):'';};
-    const requestRow=request=>`<div class="ar-row"><span class="ar-grow"><strong>${esc(typeof getStudentRequestTypeLabel==='function'?getStudentRequestTypeLabel(request.type):'طلب')} — ${esc(studentName(request))}</strong><small>${esc(request.title||'')} · ${esc(typeof getStudentRequestStatusMeta==='function'?getStudentRequestStatusMeta(request.status).label:request.status||'')}</small></span><span class="ar-pill ${daysAgo(request.createdAt)>=3?'ar-bad':'ar-neutral'}">${ageLabel(request.createdAt)}</span><button class="btn btn-sm" onclick="navTo('alerts',null)">فتح</button></div>`;
-    const firstName=String(V(()=>currentUser)?.name||'').split(' ')[0];
-    return `<div class="ops-dashboard ar-dashboard">
-      <header class="ar-hero"><div class="ar-hero-text"><div class="ar-hero-date">${esc(new Intl.DateTimeFormat('ar-SA-u-nu-latn',{weekday:'long',day:'numeric',month:'long',calendar:'gregory',timeZone:'Asia/Riyadh'}).format(new Date()))}</div><h2 class="ar-hero-title">${greeting()} يا ${esc(firstName)}</h2><p class="ar-hero-line">${mine.length?`عندك ${mine.length} ${mine.length===1?'طلب مسند':'طلبات مسندة'} اليوم${doneToday.length?`، وأنجزتِ ${doneToday.length} حتى الآن`:''}. خطوة خطوة.`:doneToday.length?`أنجزتِ ${doneToday.length} ${doneToday.length===1?'إجراء':'إجراءات'} اليوم، ولا توجد طلبات مسندة متبقية.`:'لا توجد طلبات مسندة إليكِ الآن. ابدئي ببطاقات الطلاب الناقصة.'}</p>${mine.length+doneToday.length?`<div class="ar-hero-progress"><div class="ar-hero-bar"><span style="width:${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}%"></span></div><span>${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}% من مهام اليوم</span></div>`:''}</div><div class="ar-hero-art" aria-hidden="true"><i></i><i></i><i></i></div></header>
-      <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div><div data-followup-tasks>${typeof SulukeraFollowup!=='undefined'?SulukeraFollowup.tasks():''}</div>
-      <section class="ar-kpis">${kpi('مسندة إليكِ',mine.length,mine.length?'طلبات مفتوحة':'لا توجد طلبات مسندة','blue','inbox',"navTo('alerts',null)")}${kpi('طلبات غير مسندة',unassigned.length,'بانتظار قرار الإدارة','amber','user',"navTo('alerts',null)")}${kpi('بطاقات ناقصة',incomplete.length,'طلاب نشطون ببيانات ناقصة','violet','card',"navTo('students',null)")}${kpi('أنجزتِها اليوم',doneToday.length,'إجراءات مسجلة باسمك','green','check')}${kpi('اليوم',slots.length+exams.length,`${slots.length} محاضرة · ${exams.length} اختبار مفتوح`,'teal','calendar')}</section>
-      <section class="ar-grid">
-        ${sectionOpen('blue','inbox',`الطلبات المسندة إليكِ`)}<div class="ops-card-note">الأقدم أولًا · تُغلق من صفحة الطلبات والتنبيهات</div></div></div>${mine.length?mine.map(requestRow).join(''):'<div class="ops-empty">لا توجد طلبات مسندة إليكِ حاليًا.</div>'}${unassigned.length?`<div class="ar-note">يوجد ${unassigned.length} طلب غير مسند بانتظار قرار الإدارة.</div>`:''}</section>
-        ${todayCard()}
-      </section>
-      <section class="ar-grid">
-        ${sectionOpen('violet','card',`بطاقات طلاب ناقصة البيانات`)}<div class="ops-card-note">افتحي سجل الطالب وأكملي الحقول الناقصة</div></div><span class="ar-pill ar-neutral">${incomplete.length}</span></div>${incomplete.length?incomplete.slice(0,10).map(item=>`<div class="ar-row"><span class="ar-grow"><strong>${esc(typeof getStudentFullName==='function'?getStudentFullName(item.student):item.student.name||'—')}</strong><small>${esc(item.student.batch||'بلا دفعة')} · ينقص: ${esc(missingFields(item.student))}</small></span><button class="btn btn-sm" onclick="openStudentProfile(${item.index})">فتح السجل</button></div>`).join('')+(incomplete.length>10?`<div class="ar-note">و${incomplete.length-10} بطاقات أخرى في قائمة الطلاب.</div>`:''):'<div class="ops-empty">جميع بطاقات الطلاب النشطين مكتملة.</div>'}</section>
-        <div class="ar-stack">
-          ${sectionOpen('amber','clock',`ساعات ${esc(monthLabel(month))} بانتظار الإدخال`)}<div class="ops-card-note">محاضرون لم تُسجل لهم ساعات بعد · ساعات Zoom تُحسب تلقائيًا</div></div><button class="btn btn-sm" onclick="navTo('productivity',null)">إدخال الساعات</button></div>${missingHours.length?missingHours.map(row=>`<div class="ar-row"><span class="ar-grow">${esc(row.name)}</span></div>`).join(''):'<div class="ops-empty">جميع المحاضرين لديهم ساعات مسجلة هذا الشهر.</div>'}</section>
+    const studentName=request=>{const student=(V(()=>students)||[]).find(item=>item._fbKey===request.studentKey);return student?getStudentFullName(student):'متدرب';};
+    const describe=request=>`${getStudentRequestTypeLabel(request.type)}: ${studentName(request)}`;
+    const task=(tone,count,title,detail,page)=>count?`<button type="button" class="ah-task is-${tone}" onclick="navTo('${page}',null)"><b>${count}</b><span><strong>${title}</strong><small>${esc(detail)}</small></span></button>`:'';
+    const clock=iso=>new Date(iso).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
+    const quick=[['certificates','الإفادات والخطابات'],['inquiries','الاستفسارات'],['students','سجلات المتدربين'],['schedule','الجدول']];
+    const slot=(name,source)=>`<div data-${name}-tasks>${source?source.tasks():''}</div>`;
+    return `<div class="ops-dashboard ah">
+      <header class="ah-head"><div><h2>${esc(new Intl.DateTimeFormat('ar-SA-u-nu-latn-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date()))}</h2></div></header>
+      <div class="ah-main">
+        <div class="ah-side">
+          <section class="ah-panel ah-attention"><header><h3>المطلوب الآن</h3></header>
+            ${slot('inquiry',root.SulukeraInquiriesAdmin)}${slot('letter',root.SulukeraLettersAdmin)}
+            ${task(old?'danger':'warn',mine.length,'طلبات متدربين مسندة إليك',`${old?`${old===1?'واحد ينتظر':old===2?'اثنان ينتظران':`${old} تنتظر`} منذ 3 أيام أو أكثر، `:''}${names(mine.map(describe))}`,'alerts')}
+            ${slot('followup',root.SulukeraFollowup)}
+            ${task('info',missingHours.length,`مشرفون بلا ساعات مسجلة في ${esc(monthLabel(monthKey()))}`,names(missingHours.map(row=>row.name)),'productivity')}
+            ${task('info',unassigned.length,'طلبات متدربين تنتظر توزيع الإدارة',names(unassigned.map(describe)),'alerts')}
+            <p class="ah-empty ah-clear">لا شيء ينتظرك الآن.</p>
+          </section>
+          ${incomplete.length?`<section class="ah-panel"><header><h3>سجلات ناقصة البيانات (${incomplete.length})</h3><button type="button" class="ah-link" onclick="navTo('students',null)">كل السجلات</button></header>${incomplete.slice(0,5).map(item=>`<button type="button" class="lt-row" onclick="openStudentProfile(${item.index})"><span><strong>${esc(getStudentFullName(item.student))}</strong><small>${esc(item.student.batch||'بلا دفعة')}، ينقص: ${esc(missingFields(item.student))}</small></span></button>`).join('')}</section>`:''}
         </div>
-      </section>
-      ${sectionOpen('green','check',`ما أنجزتِه اليوم`)}<div class="ops-card-note">يظهر نفس السجل للإدارة</div></div></div>${doneToday.length?doneToday.slice(0,12).map(item=>`<div class="ar-row"><span class="ar-pill ar-good">تم</span><span class="ar-grow"><strong>${esc(item.action||'تحديث')}</strong><small>${esc(item.targetLabel||'')}</small></span><span class="ar-muted">${esc(new Date(item.createdAt).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'}))}</span></div>`).join(''):'<div class="ops-empty">لم تُسجل إجراءات باسمك اليوم بعد.</div>'}</section>
+        <div class="ah-side">
+          <section class="ah-panel"><header><h3>محاضرات اليوم</h3><button type="button" class="ah-link" onclick="navTo('schedule',null)">الجدول</button></header>
+            ${slots.map(item=>`<div class="ah-slot"><time dir="ltr">${esc(String(item.timeStart||'').slice(0,5)||'—')}</time><span><strong>${esc(item.subject||'—')}</strong><small>${esc([item.lecturer,item.batch].filter(Boolean).join('، '))}</small></span></div>`).join('')||'<p class="ah-empty">لا توجد محاضرات اليوم.</p>'}
+            ${exams.map(exam=>`<div class="ah-slot"><time>اختبار</time><span><strong>${esc(exam.subjectName||exam.title||'اختبار')}</strong><small>مفتوح حتى ${esc(String(exam.endTime).slice(0,5))}، ${esc(exam.batch||'')}</small></span></div>`).join('')}
+          </section>
+          <section class="ah-panel"><header><h3>ما أُنجز اليوم</h3></header>${doneToday.slice(0,8).map(item=>`<div class="ah-log"><strong>${esc(item.action||'تحديث')}</strong><small>${esc([item.targetLabel,clock(item.createdAt)].filter(Boolean).join('، '))}</small></div>`).join('')||'<p class="ah-empty">لم يُسجل إجراء باسمك اليوم بعد.</p>'}</section>
+        </div>
+      </div>
+      <nav class="ah-block" aria-label="وصول سريع"><header><h3>وصول سريع</h3></header><div class="admin-quick-access">${quick.map(([id,label])=>`<button type="button" class="btn" onclick="navTo('${id}',null)">${label}</button>`).join('')}</div></nav>
     </div>`;
   }
 

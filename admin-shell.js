@@ -40,7 +40,7 @@
       const id=item.dataset.pageId,iconNode=item.querySelector('.nav-icon');iconNode.innerHTML=icon(id);const label=[...item.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(label){
         const span=document.createElement('span');span.className='nav-label';span.textContent=label.textContent;label.replaceWith(span);
       }
-      item.setAttribute('role','button');item.tabIndex=0;item.title=pageTitles[id]||item.textContent.trim();item.setAttribute('aria-label',item.title);item.onkeydown=e=>{
+      item.setAttribute('role','button');item.tabIndex=0;item.title=item.querySelector('.nav-label')?.textContent.trim()||pageTitles[id];item.setAttribute('aria-label',item.title);item.onkeydown=e=>{
         if(e.key==='Enter'||e.key===' '){
           e.preventDefault();item.click();
         }
@@ -55,7 +55,7 @@
     );navState();updateHeader();syncToggle();
   }
   function updateHeader(){
-    if(currentUser?.role!=='admin')return;const active=document.querySelector('#navMenu .nav-item.active'),id=active?.dataset.pageId||'dashboard',group=adminNavGroups.find(g=>g.items.some(i=>i.id===id));const crumb=document.querySelector('.admin-breadcrumb');if(crumb){
+    if(currentUser?.role!=='admin')return;const active=document.querySelector('#navMenu .nav-item.active'),id=active?.dataset.pageId||'dashboard',group=visibleAdminNavGroups().find(g=>g.items.some(i=>i.id===id));if(id==='dashboard'&&document.getElementById('page-dashboard').classList.contains('active'))document.getElementById('pageTitle').textContent=adminDashboardLabel();const crumb=document.querySelector('.admin-breadcrumb');if(crumb){
       crumb.replaceChildren();const home=document.createElement('button');home.textContent='الإدارة';home.onclick=()=>navTo('dashboard',null);crumb.append(home);if(group){
         const sep=document.createElement('span');sep.textContent='/ '+group.label;crumb.append(sep);
       }
@@ -85,10 +85,10 @@
     const dialog=document.querySelector('.admin-command'),query=dialog.querySelector('input').value.trim(),items=[{
       id:'dashboard',label:'لوحة التحكم',group:'الرئيسية'
     }
-    ,...adminNavGroups.flatMap(g=>g.items.map(i=>({
-      ...i,group:g.label
+    ,...visibleAdminNavGroups().flatMap(g=>g.items.flatMap(i=>(i.tabs||[i]).map(page=>({
+      ...page,group:i.tabs&&page.label!==i.label?i.label:g.label
     }
-    )))].filter(i=>(i.label+' '+i.group).includes(query));const host=dialog.querySelector('.admin-command-results');host.replaceChildren();for(const item of items){
+    ))))].filter(i=>[i.label,i.group,pageTitles[i.id]].join(' ').includes(query));const host=dialog.querySelector('.admin-command-results');host.replaceChildren();for(const item of items){
       const button=document.createElement('button');button.type='button';button.innerHTML=icon(item.id);const label=document.createElement('span');label.textContent=item.label;const group=document.createElement('small');group.textContent=item.group;button.append(label,group);button.onclick=()=>{
         dialog.close();navTo(item.id,null);
       }
@@ -113,12 +113,22 @@
     }
     page.querySelector('.ops-dashboard').append(quick);updateHeader();
   }
+  // One tab bar, moved to the page being opened, for menu entries that hold several pages.
+  function pageTabs(id){
+    const item=visibleAdminNavGroups().flatMap(g=>g.items).find(i=>i.tabs?.some(t=>t.id===id)),page=document.getElementById('page-'+id);let bar=document.querySelector('.admin-page-tabs');
+    if(!item||!page||item.tabs.length<2){bar?.remove();return;}
+    if(!bar){bar=document.createElement('nav');bar.className='lt-tabs admin-page-tabs';}
+    bar.setAttribute('aria-label',item.label);bar.replaceChildren(...item.tabs.map(tab=>{
+      const button=document.createElement('button');button.type='button';button.textContent=tab.label;button.dataset.pageTab=tab.id;if(tab.id===id)button.setAttribute('aria-current','page');
+      button.onclick=()=>{navTo(tab.id,null);document.querySelector('.admin-page-tabs [aria-current]')?.focus();};return button;
+    }));page.prepend(bar);bar.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'center'});window.paintInquiryBadge?.();
+  }
   const originalRender=renderNav;renderNav=function(...args){
     const result=originalRender.apply(this,args);enhance();return result;
   }
   ;  const originalNav=navTo;navTo=function(...args){
     const result=originalNav.apply(this,args);if(currentUser?.role==='admin'){
-      navState();updateHeader();closeMobile();
+      pageTabs(adminPageAllowed(args[0])?args[0]:'dashboard');navState();updateHeader();closeMobile();
     }
     return result;
   }

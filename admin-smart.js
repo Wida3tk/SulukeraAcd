@@ -208,16 +208,18 @@
     if(typeof lecturerHoursRows==='function'){const month=todayIso().slice(0,7);counts.productivity=lecturerHoursRows(month).filter(row=>!row.recorded).length;}
     counts.inquiries=root.SulukeraInquiriesAdmin?.count()||0;
     counts.traineefollowup=root.SulukeraFollowup?.count()||0;
+    counts.certificates=root.SulukeraLettersAdmin?.count()||0;
     return counts;
   }
-  const BADGE_TIPS={inquiries:'استفسارات بانتظارك',traineefollowup:'متدربون يحتاجون متابعة',coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',productivity:'محاضرون بلا ساعات هذا الشهر'};
+  const BADGE_TIPS={certificates:'خطابات بانتظارك',inquiries:'استفسارات بانتظارك',traineefollowup:'متدربون يحتاجون متابعة',coursework:'واجبات غير مرفوعة',exams:'اختبارات بلا موعد أو بلا أسئلة',schedule:'مقررات بلا محاضرات',cards:'بطاقات ناقصة',productivity:'محاضرون بلا ساعات هذا الشهر'};
   function paintNavBadges(){
     const menu=document.getElementById('navMenu');if(!menu)return;
     const counts=navBadgeCounts();
-    menu.querySelectorAll('.nav-smart-badge').forEach(node=>node.remove());
+    document.querySelectorAll('#navMenu .nav-smart-badge,.admin-page-tabs b').forEach(node=>node.remove());
     for(const [id,count] of Object.entries(counts)){
       if(!count)continue;
-      const item=menu.querySelector(`.nav-item[data-page-id="${id}"]`);if(!item)continue;
+      document.querySelector(`.admin-page-tabs [data-page-tab="${id}"]`)?.insertAdjacentHTML('beforeend',`<b title="${esc(BADGE_TIPS[id]||'')}">${count}</b>`);
+      const item=menu.querySelector(`.nav-item[data-page-id="${id}"],.nav-item[data-tabs~="${id}"]`);if(!item)continue;
       item.insertAdjacentHTML('beforeend',`<span class="nav-count-badge nav-smart-badge" title="${esc(BADGE_TIPS[id]||'')}">${count}</span>`);
     }
     menu.querySelectorAll('.nav-group').forEach(group=>{
@@ -232,6 +234,7 @@
     if(V(()=>currentUser)?.role!=='admin'||(typeof adminProfile==='function'&&adminProfile()==='executive'))return;
     paintNavBadges();
     root.SulukeraInquiriesAdmin?.load().catch(error=>console.warn('inquiries',error.message));
+    root.SulukeraLettersAdmin?.load().catch(error=>console.warn('letters',error.message));
     root.SulukeraFollowup?.load().catch(error=>console.warn('follow-up',error.message));
     if(!cache.loadedAt)loadSmartData().then(paintNavBadges).catch(()=>{});
   }

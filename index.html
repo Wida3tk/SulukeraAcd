@@ -310,7 +310,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
 <link rel="stylesheet" href="admin-shell.css?v=20261119-brand">
 <link rel="stylesheet" href="admin-roles.css?v=20261224">
-<link rel="stylesheet" href="admin-home.css?v=20261230">
+<link rel="stylesheet" href="admin-home.css?v=20261231">
 </head>
 <body>
 
@@ -2666,6 +2666,7 @@ const navConfig = {
   ],
 };
 const EXAM_API_BASE='https://sulukera-exams.ro7e-entaa.workers.dev';
+// Related pages share one entry: `tabs` lists them in order and the shell shows them above the page.
 const adminNavGroups=[
   {id:'followup',icon:'🔎',label:'المتابعة',items:[
     {id:'alerts',icon:'🔔',label:'الطلبات والتنبيهات'},
@@ -2676,44 +2677,32 @@ const adminNavGroups=[
   ]},
   {id:'academic',icon:'📚',label:'الدفعات والتدريس',items:[
     {id:'cohorts',icon:'🗂️',label:'الدفعات'},
-    {id:'coursework',icon:'📝',label:'المحاضرات والواجبات'},
-    {id:'discussionreview',icon:'💬',label:'رصد المناقشات'},
+    {id:'coursework',icon:'📝',label:'المحاضرات والواجبات',tabs:[{id:'coursework',label:'المحاضرات والواجبات'},{id:'discussionreview',label:'رصد المناقشات'}]},
     {id:'exams',icon:'📝',label:'الاختبارات'},
     {id:'graduationprojects',icon:'🎓',label:'مشاريع التخرج'}
   ]},
   {id:'students',icon:'👩‍🎓',label:'المتدربون',items:[
-    {id:'students',icon:'👩‍🎓',label:'قائمة المتدربين'},
-    {id:'cards',icon:'🪪',label:'بطاقات المتدربين'},
-    {id:'reports',icon:'📋',label:'كشوف الدرجات'},
+    {id:'students',icon:'👩‍🎓',label:'سجلات المتدربين',tabs:[{id:'students',label:'القائمة'},{id:'cards',label:'البطاقات'},{id:'reports',label:'كشوف الدرجات'},{id:'studentpreview',label:'معاينة صفحة المتدرب'}]},
     {id:'certificates',icon:'📄',label:'الإفادات والخطابات'},
-    {id:'studentpreview',icon:'👁️',label:'معاينة صفحة المتدرب'}
+    {id:'whatsappmessages',icon:'💬',label:'المراسلات',tabs:[{id:'whatsappmessages',label:'رسائل واتساب'},{id:'emailcampaigns',label:'الحملات البريدية'}]}
   ]},
   {id:'professional',icon:'🚀',label:'البرنامج المهني',items:[
-    {id:'professionalstudents',icon:'👥',label:'المتدربون'},
-    {id:'professionalprogress',icon:'📊',label:'التقدم'},
+    {id:'professionalstudents',icon:'👥',label:'متدربو المهني',tabs:[{id:'professionalstudents',label:'المتدربون'},{id:'professionalprogress',label:'التقدم'}]},
     {id:'professionalprogram',icon:'🧱',label:'المحتوى والمسارات'}
   ]},
   {id:'performance',icon:'📊',label:'الأداء والتقييم',items:[
-    {id:'evaluations',icon:'📈',label:'تقييم نهاية الفصل'},
-    {id:'lecturerperformance',icon:'🎯',label:'أداء المحاضرين'},
-    {id:'performance',icon:'📊',label:'التقارير العامة'},
+    {id:'evaluations',icon:'📈',label:'التقييم والأداء',tabs:[{id:'evaluations',label:'تقييم نهاية الفصل'},{id:'lecturerperformance',label:'أداء المحاضرين'},{id:'performance',label:'التقارير العامة'}]},
     {id:'revenue',icon:'💰',label:'الإيرادات وأهداف المنتجات'}
   ]},
   {id:'system',icon:'🏛️',label:'الإعدادات',items:[
     {id:'users',icon:'👥',label:'المحاضرون والمستخدمون'},
     {id:'programs',icon:'🏫',label:'البرامج والمسارات'},
-    {id:'emailcampaigns',icon:'✉️',label:'الحملات البريدية'},
-    {id:'settings',icon:'⚙️',label:'توزيع الدرجات'}
-  ]},
-  {id:'other',icon:'🗂️',label:'أدوات الدفعات القديمة',items:[
-    {id:'semesters',icon:'🗓️',label:'الفصول الدراسية'},
-    {id:'subjects',icon:'📖',label:'المواد الدراسية'},
-    {id:'batchplans',icon:'🧩',label:'الخطط الدراسية'},
-    {id:'grades',icon:'✏️',label:'تعديل الدرجات يدويًا'}
+    {id:'settings',icon:'⚙️',label:'توزيع الدرجات'},
+    {id:'semesters',icon:'🗓️',label:'أدوات الدفعات القديمة',tabs:[{id:'semesters',label:'الفصول الدراسية'},{id:'subjects',label:'المواد الدراسية'},{id:'batchplans',label:'الخطط الدراسية'},{id:'grades',label:'تعديل الدرجات يدويًا'}]}
   ]}
 ];
 function navItemMarkup(item,isActive=false){
-  return `<div class="nav-item ${isActive?'active':''}" data-page-id="${item.id}" onclick="navTo('${item.id}',this)"><span class="nav-icon">${item.icon}</span>${item.label}${item.id==='alerts'&&getPendingStudentRequestCount()?`<span class="nav-count-badge" id="studentRequestsNavBadge">${getPendingStudentRequestCount()}</span>`:''}</div>`;
+  return `<div class="nav-item ${isActive?'active':''}" data-page-id="${item.id}"${item.tabs?` data-tabs="${item.tabs.map(tab=>tab.id).join(' ')}"`:''} onclick="navTo('${item.id}',this)"><span class="nav-icon">${item.icon}</span>${item.label}${item.id==='alerts'&&getPendingStudentRequestCount()?`<span class="nav-count-badge" id="studentRequestsNavBadge">${getPendingStudentRequestCount()}</span>`:''}</div>`;
 }
 function renderNav() {
   if(typeof updateNavBadges==='function') setTimeout(updateNavBadges,0);
@@ -2749,6 +2738,7 @@ function updateStudentRequestsNavBadge(){
   if(count) item.insertAdjacentHTML('beforeend',`<span class="nav-count-badge" id="studentRequestsNavBadge">${count}</span>`);
 }
 const pageTitles={
+  professionalstudents:'متدربو البرنامج المهني',
   cohorts:'الدفعات',
   studentpreview:'معاينة صفحة المتدرب',
   lecturerperformance:'أداء المحاضرين',
@@ -2765,7 +2755,7 @@ function navTo(pageId, el) {
   if(currentUser?.role==='lecturer'&&['grades','coursework'].includes(pageId)){showToast('الدرجات للاطلاع فقط، وتعديلها من الإدارة.');pageId='reports';el=null;}
   const resolvedPageId=pageId;
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
-  const activeItem=el||document.querySelector(`.nav-item[data-page-id="${pageId}"]`);
+  const activeItem=el||document.querySelector(`.nav-item[data-page-id="${pageId}"],.nav-item[data-tabs~="${pageId}"]`);
   if (activeItem) {
     activeItem.classList.add('active');
     const group=activeItem.closest('.nav-group');
@@ -2981,7 +2971,7 @@ function renderAdminDashboard(){
     sectionCount:subjects.filter(subject=>sameBatchName(subject.batch,batch)).length,
     assignedCount:subjects.filter(subject=>sameBatchName(subject.batch,batch)&&subject.lecturerUserId).length
   }));
-  const pendingRequests=getSortedStudentRequests().filter(request=>!['approved','rejected','completed'].includes(request.status));
+  const pendingRequests=getSortedStudentRequests().filter(request=>request.type!=='certificate_request'&&!['approved','rejected','completed'].includes(request.status)); // letters have their own row
   const incompleteStudents=students.map((student,index)=>({student,index})).filter(item=>!item.student.email||!item.student.phone||!item.student.program||!item.student.track||!item.student.batch);
   const unregisteredStudents=students.map((student,index)=>({student,index})).filter(item=>!subjects.some(subject=>Array.isArray(subject.students)&&subject.students.includes(item.index)));
   const financeReview=students.map((student,index)=>({student,index,financial:getStudentFinancialState(student)})).filter(item=>!item.student.financeSnapshot&&(!item.student.totalAmount||!item.financial.installments.length));
@@ -3029,7 +3019,7 @@ function renderAdminDashboard(){
     <div class="ah-main">
       <section class="ah-panel ah-attention"><header><h3>يحتاج متابعة</h3>${typeof refreshSmartAlerts==='function'?'<button type="button" class="ah-link" onclick="refreshSmartAlerts()">تحديث</button>':''}</header>
         <div data-recording-slot></div>
-        <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div><div data-followup-tasks>${typeof SulukeraFollowup!=='undefined'?SulukeraFollowup.tasks():''}</div>
+        <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div><div data-letter-tasks>${typeof SulukeraLettersAdmin!=='undefined'?SulukeraLettersAdmin.tasks():''}</div><div data-followup-tasks>${typeof SulukeraFollowup!=='undefined'?SulukeraFollowup.tasks():''}</div>
         <div data-cohort-tasks></div>
         ${actions.map(task).join('')}
         ${typeof smartAlertsCard==='function'?smartAlertsCard({bare:true}):''}
@@ -8578,12 +8568,12 @@ async function cleanDuplicateStudents(){
 <script src="admin-overview.js?v=20261226"></script>
 <link rel="stylesheet" href="letter-document.css?v=20261226">
 <script src="letter-document.js?v=20261228"></script>
-<script src="letters-admin.js?v=20261227"></script>
+<script src="letters-admin.js?v=20261231"></script>
 <script src="inquiries-admin.js?v=20261229"></script>
 <script src="followup-admin.js?v=20261230"></script>
-<script src="admin-roles.js?v=20261230"></script>
-<script src="admin-smart.js?v=20261230"></script>
-<script src="admin-shell.js?v=20261230"></script>
+<script src="admin-roles.js?v=20261231"></script>
+<script src="admin-smart.js?v=20261231"></script>
+<script src="admin-shell.js?v=20261231"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
@@ -8609,6 +8599,6 @@ async function cleanDuplicateStudents(){
 <script src="staff-audit.js?v=20261118"></script>
 <link rel="stylesheet" href="whatsapp-messages.css?v=20261121">
 <script src="whatsapp-model.js?v=20261121"></script>
-<script src="whatsapp-messages.js?v=20261121-roster2"></script>
+<script src="whatsapp-messages.js?v=20261231-roster2"></script>
 </body>
 </html>

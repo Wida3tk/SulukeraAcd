@@ -11,7 +11,7 @@
   const waiting=()=>{const used=new Set((data?.letters||[]).map(l=>l.request_id));return (studentRequestsData||[]).filter(r=>r.type==='certificate_request'&&!r.standaloneTrial&&!used.has(r._fbKey)&&!['rejected','issued','completed','revoked'].includes(r.status||'pending')).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));};
   const by=(...s)=>(data?.letters||[]).filter(l=>s.includes(l.status));
   const TABS=[['new','طلبات جديدة',()=>waiting()],['work','قيد التجهيز',()=>by('draft','returned')],['approve','بانتظار الاعتماد',()=>by('submitted')],['issued','صدرت',()=>by('issued')],['closed','مرفوضة وملغاة',()=>by('rejected','revoked')]];
-  async function load(){try{data=await api();return true;}catch(e){console.error(e);host().innerHTML='<section class="ah-panel"><p role="alert">تعذر تحميل الإفادات. '+esc(e.message)+'</p><button type="button" class="btn" onclick="renderCertificateLab()">إعادة المحاولة</button></section>';return false;}}
+  async function load(){try{data=await api();summary();return true;}catch(e){console.error(e);host().innerHTML='<section class="ah-panel"><p role="alert">تعذر تحميل الإفادات. '+esc(e.message)+'</p><button type="button" class="btn" onclick="renderCertificateLab()">إعادة المحاولة</button></section>';return false;}}
   async function render(){
     if(!host())return;if(open&&dirty)return;
     open=null;host().innerHTML='<section class="ah-panel"><p role="status">جاري تحميل الإفادات…</p></section>';
@@ -132,6 +132,15 @@
     q('#ltStamp').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>500000||!/^image\/(png|jpeg)$/.test(file.type)){e.target.value='';image='';q('.lt-error').textContent=ERRORS.INVALID_STAMP;return;}const r=new FileReader();r.onload=()=>{image=r.result;q('.lt-error').textContent='';q('.ltr-stamp').innerHTML=`<img src="${esc(image)}" alt="الختم الجديد">`;};r.readAsDataURL(file);};
     q('[data-keep]').onclick=()=>run(async()=>{await api('/settings',{stamp:image||undefined,signatory:q('#ltSign').value,signatoryTitle:q('#ltSignTitle').value});showToast('حُفظ الختم والتوقيع');await load();list();});
   }
+  // Dashboard rows and sidebar number: what this account can act on.
+  const pending=()=>data?{fresh:waiting(),back:by('returned'),ready:data.canApprove?by('submitted'):[]}:{fresh:[],back:[],ready:[]};
+  function tasks(){
+    const {fresh,back,ready}=pending(),row=(n,title,detail,to)=>n?`<button type="button" class="ah-task is-warn" onclick="SulukeraLettersAdmin.show('${to}')"><b>${n}</b><span><strong>${title}</strong><small>${esc(detail)}</small></span></button>`:'';
+    const names=list=>list.slice(0,3).join('، ')+(list.length>3?'، وغيرهم':'');
+    return row(ready.length,'خطابات بانتظار الاعتماد',names(ready.map(l=>l.student_name)),'approve')+row(back.length,'خطابات أُعيدت للتعديل',names(back.map(l=>l.student_name)),'work')+row(fresh.length,'طلبات إفادات جديدة',names(fresh.map(r=>getStudentFullName(student(r.studentKey)))),'new');
+  }
+  function summary(){document.querySelectorAll('[data-letter-tasks]').forEach(el=>{el.innerHTML=tasks();});window.paintInquiryBadge?.();}
+  window.SulukeraLettersAdmin={async load(){if(!data){data=await api();summary();}},tasks,count(){const p=pending();return p.fresh.length+p.back.length+p.ready.length;},show(to){tab=to;dirty=false;navTo('certificates',null);}};
   window.renderCertificateLab=render;
   window.openLetterRequest=async key=>{dirty=false;navTo('certificates',null);if(await load())editRequest(key);};
   addEventListener('resize',()=>{const box=host()?.querySelector('.lt-paper');if(box?.firstElementChild)box.firstElementChild.style.zoom=Math.min(1,box.clientWidth/794);});

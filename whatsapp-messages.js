@@ -80,6 +80,7 @@
     document.getElementById('waPrev').onclick=()=>{if(!session())return;state.position=Math.max(0,state.position-1);renderReview();};
     document.getElementById('waNext').onclick=()=>{if(!session())return;state.position=Math.min(state.queue.length-1,state.position+1);renderReview();};
   }
+  // The menu lists this page under «المراسلات»; the fallback keeps it reachable on a menu without that entry.
   const group=adminNavGroups.find(g=>g.id==='students');if(group&&!group.items.some(i=>i.id==='whatsappmessages'))group.items.push({id:'whatsappmessages',icon:'💬',label:'رسائل واتساب'});
   pageTitles.whatsappmessages='رسائل واتساب للطلاب';
   const studentPage=document.getElementById('page-students');
