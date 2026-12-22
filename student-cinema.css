@@ -1,0 +1,217 @@
+/* واجهة السينما للمتدرب. كل القواعد داخل body.cinema فلا تمس واجهة المحاضر ولا الدخول ولا البرامج المهنية. */
+@font-face{font-family:ThmanyahDisplay;src:url(assets/fonts/thmanyah-display-kaf-415.woff2) format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:ThmanyahSans;src:url(assets/fonts/thmanyahsans-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:ThmanyahSans;src:url(assets/fonts/thmanyahsans-Medium.woff2) format('woff2');font-weight:500 700;font-display:swap}
+body.cinema{--cin-bg:#060E24;--cin-panel:#131D3B;--cin-line:#1C2747;--cin-raise:#26335A;--cin-ivory:#F3EBDD;--cin-ink:#0A1330;--cin-soft:#B9C2D8;--cin-pad:clamp(18px,4vw,56px);
+  background:var(--cin-bg);color:#fff;font-family:ThmanyahSans,'IBM Plex Sans Arabic',Tahoma,sans-serif}
+.cinema :is(button,input,select,textarea){font-family:inherit}
+.cinema #appTabs{display:none!important}
+
+/* top bar */
+.cinema #appScreen .topbar{background:var(--cin-bg);border:0;box-shadow:none;padding:10px var(--cin-pad);gap:28px;justify-content:flex-start}
+.cinema .topbar-logo img{height:30px;display:block;filter:grayscale(1) invert(1) brightness(1.5);mix-blend-mode:screen}
+.cinema .topbar-user{margin-inline-start:auto}
+.cinema .topbar-user .user-badge{background:none;border:0;padding:2px 4px;color:var(--cin-ivory);font-size:15px;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cinema .topbar-user :is(.user-role,.btn-out){display:none}
+#cinNav{display:flex;gap:4px}
+#cinNav button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--cin-soft);font-size:16px;font-weight:500;cursor:pointer}
+#cinNav button svg{display:none}
+#cinNav button:hover{color:#fff}
+#cinNav button[aria-current],#cinNav button[data-parent]{color:var(--cin-ivory);font-weight:700}
+@media(min-width:900px){#cinNav button[data-parent]:not([aria-current]):has(~ *){color:inherit}
+  .cinema[data-cin=achievement] #cinNav [data-go=more],.cinema[data-cin=exams] #cinNav [data-go=more]{color:var(--cin-soft);font-weight:500}}
+@media(max-width:899px){
+  #cinNav{position:fixed;inset:auto 0 0;z-index:90;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--cin-bg);border-top:1px solid var(--cin-line)}
+  #cinNav button{flex-direction:column;justify-content:center;gap:3px;min-height:58px;padding:0;font-size:13px}
+  #cinNav button svg{display:block}
+  #cinNav .is-wide{display:none}
+  body.cinema{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  /* during an exam attempt the bar must not sit under the thumb */
+  body.cinema:has(#secureAttemptPanel){padding-bottom:0}
+  body.cinema:has(#secureAttemptPanel) #cinNav{display:none}
+}
+
+/* pages owned by the cinema are full width; every other page keeps its cards on a warm sheet */
+.cinema .content{max-width:none}
+.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more]) .content{padding:0!important;max-width:none!important}
+.cinema:is([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more]) #mainContent[style*="block"]{display:flex!important;flex-direction:column}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more]) #mainContent,.cin-sheet{--bg:#EFE7D8;--border:#DDD2BE;--dark:#0A1330;--primary:#1733C4;--muted:#5A5F70;background:#F8F3E9;color:var(--text);border-radius:20px}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more]) #mainContent{max-width:1140px;margin:12px auto 32px;padding:clamp(14px,2.4vw,28px)}
+@media(max-width:1180px){.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more]) #mainContent{margin-inline:10px}}
+.cinema #mainContent>.card{margin-inline:var(--cin-pad);color:var(--text)}
+.cinema:not([data-cin=home],[data-cin=courses],[data-cin=grades],[data-cin=schedule],[data-cin=achievement],[data-cin=more]) #mainContent>.card{margin-inline:0}
+.cinema #mainContent>:is(.cw-assignment-page,.cw-answer-review){margin:12px var(--cin-pad) 32px}
+
+/* notices written by other scripts: urgent ones above the hero, the rest right under it */
+.cinema[data-cin=home] #mainContent>*{order:-2;margin-inline:var(--cin-pad)!important}
+.cinema[data-cin=home] #mainContent>.cin-hero{order:-1;margin-inline:0!important}
+.cinema[data-cin=home] #mainContent>.cin-rest{order:2;margin-inline:0!important}
+.cinema[data-cin=home] #mainContent>:is([data-january-term-notice],[data-graduation-december-note],[data-december-exam-notice]){order:1;margin-block:14px 0!important;padding:18px 20px!important;border:1px solid var(--cin-raise)!important;border-radius:16px!important;background:var(--cin-panel)!important;color:var(--cin-ivory)!important;box-shadow:none!important}
+.cinema[data-cin=home] [data-january-term-notice]>strong:nth-of-type(2){background:var(--cin-raise)!important;color:#fff!important}
+.cinema [data-december-exam-notice] :is(th,td){background:none!important;color:inherit!important;border-color:var(--cin-raise)!important;text-align:right;padding:8px 0}
+.cinema:is([data-cin=courses],[data-cin=grades],[data-cin=achievement],[data-cin=more]) [data-december-exam-notice]{display:none}
+
+/* type */
+.cinema :is(.cin-hero,.cin-rest,.cin-page) :is(h1,h2),.cin-average h1{font-family:ThmanyahDisplay,ThmanyahSans,Tahoma,sans-serif;font-weight:700;text-wrap:balance}
+.cin-title{margin:0;font-size:clamp(28px,3.4vw,40px);line-height:1.4}
+.cin-sub,.cin-foot{color:var(--cin-soft);font-size:15px;line-height:1.7}
+.cin-foot{margin-top:28px}
+.cin-empty{padding:28px 0;color:var(--cin-soft);font-size:16px;line-height:1.8}
+
+/* hero */
+.cin-hero{position:relative;overflow:hidden;color:#fff;background:var(--cin-bg)}
+.cin-hero-art{background:var(--ground)}
+.cin-hero-art svg{display:block;width:100%;height:min(86vw,360px)}
+.cin-hero-text{position:relative;padding:0 var(--cin-pad);display:flex;flex-direction:column;gap:8px}
+.cin-hero-text p{font-size:16px;font-weight:600;line-height:1.6;color:var(--cin-ivory)}
+.cin-hero-text h1{font-size:clamp(31px,4.2vw,56px);line-height:1.3}
+.cin-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
+.cin-meta{color:var(--cin-soft);font-size:15px;line-height:1.7;flex:1 1 100%}
+.cin-btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:0;border-radius:12px;background:var(--cin-raise);color:#fff;font-size:16px;font-weight:700;text-decoration:none;cursor:pointer;transition:background .15s}
+.cin-btn:hover{background:#32416f}
+.cin-btn.is-main{background:var(--cin-ivory);color:var(--cin-ink)}
+.cin-btn.is-main:hover{background:#fff}
+.cin-btn.is-ink{background:var(--cin-ink);color:#fff}
+.cin-btn.is-small{min-height:44px;padding:0 16px;font-size:15px}
+.cin-back{position:absolute;top:14px;right:var(--cin-pad);z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:var(--cin-bg);color:#fff;display:grid;place-items:center;cursor:pointer}
+@media(max-width:899px){
+  .cin-hero-art::after{content:'';position:absolute;inset:0 0 auto;height:min(86vw,360px);background:linear-gradient(transparent 48%,var(--cin-bg) 98%)}
+  .cin-hero-text{margin-top:-34px}
+  .cin-hero-text .cin-back{position:absolute;top:calc(-1*min(86vw,360px) + 46px)}
+  .cin-actions .is-main{flex:1 1 150px}
+}
+@media(min-width:900px){
+  .cin-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:400px}
+  .cin-hero-art{order:2;position:relative}
+  .cin-hero-art svg{position:absolute;inset:0;height:100%}
+  .cin-hero-text{justify-content:center;padding-block:44px;position:static}
+  .cinema[data-cin=courses] .cin-hero{min-height:320px}
+  .cin-back{position:static;margin-bottom:8px;background:var(--cin-raise)}
+}
+
+/* sections, rows, posters */
+.cin-rest,.cin-page{padding:4px var(--cin-pad) 40px;width:100%;max-width:1500px;margin-inline:auto!important}
+.cin-page{padding-top:18px}
+.cin-section{margin-top:30px}
+.cin-section>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 16px;margin-bottom:12px}
+.cin-section>header h2{font-size:21px;line-height:1.5}
+.cin-section>header span{color:var(--cin-soft);font-size:15px}
+.cin-section.is-now>header span{color:var(--cin-ivory);font-weight:600}
+.cin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 11px}
+@media(min-width:620px){.cin-grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:22px 18px}}
+.cin-poster{display:block;padding:0;border:0;background:none;color:var(--cin-soft);text-align:right;cursor:pointer;min-width:0}
+.cin-poster svg{display:block;width:100%;height:auto;aspect-ratio:3/4;border-radius:8px;transition:transform .2s}
+.cin-poster:hover svg{transform:translateY(-4px)}
+.cin-poster.is-next svg{opacity:.55}
+.cin-poster span{display:block;margin-top:7px;font-size:14px;line-height:1.5}
+.cin-poster:is(.is-now,.is-done) span{color:var(--cin-ivory)}
+.cin-strip{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*var(--cin-pad));padding-inline:var(--cin-pad)}
+.cin-watch{flex:none;width:190px;padding:0;border:0;background:none;color:#fff;text-align:right;cursor:pointer}
+.cin-watch svg{display:block;width:100%;height:96px;border-radius:8px 8px 0 0}
+.cin-watch i,.cin-bar{display:block;height:5px;background:var(--cin-raise)}
+.cin-watch b,.cin-bar b{display:block;height:100%;background:var(--cin-ivory)}
+.cin-watch strong,.cin-watch small{display:block;line-height:1.5}
+.cin-watch strong{margin-top:7px;font-size:15px}.cin-watch small{font-size:14px;color:var(--cin-soft)}
+.cin-row{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:10px 0;border:0;border-bottom:1px solid var(--cin-line);background:none;color:#fff;text-align:right}
+button.cin-row{cursor:pointer}button.cin-row:hover .cin-row-text strong{color:var(--cin-ivory)}
+.cin-row:last-child{border-bottom:0}
+.cin-thumb{flex:none;width:56px;height:56px;border-radius:8px}
+.cin-row-text{flex:1;min-width:0}
+.cin-row-text strong{display:block;font-size:16px;font-weight:600;line-height:1.5}
+.cin-row-text small{display:block;color:var(--cin-soft);font-size:14px;line-height:1.6}
+.cin-row-text a{display:inline-flex;align-items:center;min-height:44px;color:var(--cin-ivory);font-size:14px}
+.cin-row-side{flex:none;max-width:34%;color:var(--cin-ivory);font-size:14px;font-weight:600;line-height:1.5;text-align:left}
+.cin-row-side svg{display:block;width:18px;color:var(--cin-soft)}
+.cin-row.is-alert{padding-inline:14px;border:0;border-radius:14px;background:#50101B}
+.cin-row.is-alert+.cin-row{margin-top:6px}
+.cin-row.is-alert small{color:#EBC9CC}
+.cin-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--cin-panel);color:var(--cin-ivory)}
+[data-cin=more] .cin-row{min-height:64px}
+[data-cin=more] .cin-page{max-width:720px}
+
+@media(min-width:1000px){.cin-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px;align-items:start}.cin-cols>:only-child{grid-column:1/-1}}
+
+/* lessons */
+.cin-lesson{position:relative;border-top:1px solid var(--cin-line);scroll-margin-top:70px}
+.cin-lesson-head{display:flex;align-items:center;gap:16px;min-height:96px;padding:12px 0;cursor:pointer;list-style:none}
+.cin-lesson.is-off .cin-lesson-head{cursor:default;min-height:72px}
+.cin-lesson-head::-webkit-details-marker{display:none}
+.cin-lesson-head>b{flex:none;width:38px;text-align:center;font-size:42px;line-height:1;font-weight:700}
+.cin-lesson.is-off>div>b{color:#7C88A8}
+.cin-lesson-head .cin-row-text{padding-inline-end:128px}
+.cin-lesson.is-off .cin-row-text{padding:0}
+.cin-lesson-head em{font-style:normal;font-size:14px;color:var(--cin-ivory);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5b6a94}
+.cin-lesson-quick{position:absolute;left:0;top:26px}
+.cin-lesson-body{margin:0 0 20px;padding:18px;border-radius:18px;background:var(--cin-ivory);color:var(--cin-ink)}
+.cin-lesson-body .cw-student-lesson{border:0;padding:0;background:none;box-shadow:none}
+.cin-lesson-body .cw-student-lesson>:is(header,h3){display:none}
+.cinema .cin-lesson-body .btn-primary,.cinema .cin-lesson-body button.btn-primary{background:var(--cin-ink);border-color:var(--cin-ink);color:#fff;box-shadow:none}
+
+/* grades */
+.cin-average{margin:0 0 8px;padding:24px;border-radius:22px;background:var(--cin-ivory);color:var(--cin-ink)}
+.cin-average h1{font-size:24px;line-height:1.5}
+.cin-average div{display:flex;align-items:baseline;gap:10px}
+.cin-average div strong{font-size:clamp(76px,11vw,120px);line-height:1.15;letter-spacing:-3px;font-variant-numeric:tabular-nums}
+.cin-average div span{font-size:18px;font-weight:600}
+.cin-average p{margin:0 0 16px;font-size:16px;line-height:1.6}
+.cin-average .cin-average-none{margin-top:8px;font-size:20px;font-weight:600}
+.cin-grade{border-top:1px solid var(--cin-line)}
+.cin-grade summary{display:flex;align-items:center;gap:14px;min-height:92px;padding:12px 0;cursor:pointer;list-style:none}
+.cin-grade summary::-webkit-details-marker{display:none}
+.cin-grade .cin-thumb{width:60px;height:68px}
+.cin-bar{height:6px;margin:8px 0 4px;border-radius:3px;overflow:hidden}
+.cin-row-text small.is-low{color:#F0A9AF;font-weight:600}
+.cin-score{flex:none;min-width:54px;text-align:left;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.cin-weeks{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:10px;margin:4px 0 12px}
+.cin-week{padding:14px;border-radius:14px;background:var(--cin-panel);color:#fff}
+.cin-week small,.cin-week>span{color:var(--cin-soft);font-size:14px}
+.cin-week strong{display:inline-block;margin-inline-end:6px;font-size:30px;line-height:1.4}
+.cin-week>small{display:block}
+.cin-week strong.is-text{font-size:17px;line-height:2.4}
+.cin-week dl{margin-top:8px;padding-top:8px;border-top:1px solid var(--cin-raise)}
+.cin-week dl div{display:flex;justify-content:space-between;font-size:14px;line-height:1.9}
+.cin-week dt{color:var(--cin-soft)}.cin-week dd{font-weight:600}
+.cin-week p{margin-top:8px;color:#EBC9CC;font-size:14px;line-height:1.6}
+.cin-exam{display:flex;justify-content:space-between;gap:16px;padding:10px 0;font-size:15px;line-height:1.6}
+.cin-exam span{color:var(--cin-soft)}
+.cin-grade>.cin-exam:last-child{padding-bottom:22px}
+
+/* schedule */
+.cin-two{display:grid;gap:8px 40px;align-items:start}
+@media(min-width:900px){.cin-two{grid-template-columns:minmax(0,440px) minmax(0,1fr)}}
+.cin-ticket{position:relative;margin-top:16px;border-radius:22px;overflow:hidden;background:var(--cin-ivory);color:var(--cin-ink)}
+.cin-ticket-art svg{display:block;width:100%;height:190px}
+.cin-ticket-body{position:relative;padding:18px 22px 22px}
+.cin-ticket-body::before,.cin-ticket-body::after{content:'';position:absolute;top:-12px;width:24px;height:24px;border-radius:50%;background:var(--cin-bg)}
+.cin-ticket-body::before{right:-12px}.cin-ticket-body::after{left:-12px}
+.cin-ticket h2{font-size:23px;line-height:1.45}
+.cin-ticket dl{display:flex;flex-wrap:wrap;gap:8px 28px;margin:10px 0 18px}
+.cin-ticket dt{font-size:14px;color:#4b5266}.cin-ticket dd{font-size:18px;font-weight:700}
+.cin-ticket .cin-btn{width:100%}
+.cin-calendar{margin-top:30px;border-top:1px solid var(--cin-line)}
+.cin-calendar summary{display:flex;justify-content:space-between;align-items:center;min-height:60px;font-size:17px;font-weight:600;cursor:pointer;list-style:none}
+.cin-calendar summary::-webkit-details-marker{display:none}
+.cin-calendar summary svg{width:18px;color:var(--cin-soft)}
+.cin-calendar[open] summary svg{transform:rotate(-90deg)}
+.cin-sheet{padding:16px;color:#020716}
+@media(max-width:700px){.cin-sheet>div{grid-template-columns:minmax(0,1fr)!important}}
+
+/* tower */
+.cin-tower header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:12px}
+.cin-tower header span{font-size:16px;font-weight:600;color:var(--cin-ivory)}
+.cin-tower-art{display:block;width:100%;height:clamp(420px,calc(100dvh - 400px),600px);border-radius:22px}
+.cin-window{cursor:pointer;outline:0}
+.cin-window:focus-visible path:first-child{stroke:#fff;stroke-width:5}
+.cin-tower-info{padding-top:12px}
+.cin-tower-info p{color:var(--cin-ivory);font-size:16px;line-height:1.7}
+.cin-tower-info h2{font-size:clamp(25px,3vw,38px);line-height:1.4}
+.cin-tower-info .cin-tower-state{color:var(--cin-soft)}
+.cin-tower-info .cin-btn{margin-top:14px;min-width:200px}
+@media(min-width:900px){.cin-tower-info{align-self:center}.cin-tower-art{height:600px}}
+
+.cinema :is(.cin-btn,.cin-row,.cin-poster,.cin-watch,.cin-back,summary,#cinNav button):focus-visible{outline:3px solid var(--cin-ivory);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.cinema *{transition:none!important}}
+.cinema .exam-motivation{background:var(--cin-ink)!important}
+.cinema #mainContent .table-wrap{overflow-x:auto}
+@media(min-width:1000px){.cin-cols .cin-weeks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:899px){.cinema #toast{bottom:calc(92px + env(safe-area-inset-bottom))}}
