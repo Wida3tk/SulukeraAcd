@@ -78,6 +78,37 @@
     {name:'الممارسات القائمة على الأدلة',match:/الأدلة|الادلة/,draw({D,M,T,G}){ // مجلدات أبحاث موثقة
       return [[290,34,172,M],[264,48,150,T],[238,38,160,IV]].map(([y,x,w,f])=>R(x,y,w,23,f,3)+q(x+14,y,5,23,D)+q(x+w-26,y,5,23,D)).join('')+c(120,204,37,D)+c(120,204,31,IV)+tick(120,204,15,G,8);}},
   ];
+  // وحدات البرنامج المهني (إدارة السلوك التنظيمي). أرقامها تبدأ من 100 حتى لا تختلط بأرقام المقررات.
+  const UNITS=[
+    {match:/[أا]ساسيات/,draw({D,M,T,G}){ // منشأة قائمة على طبقات الأساس
+      let o=R(78,150,84,92,IV,3);
+      for(let y=0;y<3;y++)for(let x=0;x<3;x++)o+=R(90+x*23,162+y*24,14,15,y===2&&x===1?D:M,2);
+      return o+q(112,222,16,20,D)+q(-200,242,640,4,IV)+R(62,250,116,17,T,2)+R(42,271,156,17,M,2)+R(22,292,196,17,T,2)+l('M62 258.500 H178 M42 279.500 H198 M22 300.500 H218',D,1.6,' stroke-dasharray="26 5" opacity=".55"');}},
+    {match:/[أا]داء التنظيمي|[إا]دارة ال[أا]داء/,draw({D,T,g,h}){ // أداء يرتفع حتى يتجاوز خط الهدف
+      let o=l('M24 210 H216',IV,3,' stroke-dasharray="9 7"');
+      [44,60,52,76,102].forEach((v,i)=>o+=R(30+i*38,304-v,26,v+20,i===4?g:h,3));
+      return o+l('M43 250 L81 234 L119 242 L157 218 L195 192',T,4.5,RL)+[[43,250],[81,234],[119,242],[157,218]].map(([x,y])=>c(x,y,6,D)+c(x,y,3.6,T)).join('')+star(195,184,15,IV)+q(-200,304,640,20,D);}},
+    {match:/ثقافة/,draw({D,M,T,s}){ // فريق حول طاولة واحدة
+      let o='<g transform="translate(9.600 13) scale(.92)">'+c(120,236,92,D);
+      for(let i=0;i<8;i++){const a=i*45+22.5;o+=`<g transform="rotate(${a} 120 236)"><ellipse cx="120" cy="164" rx="23" ry="12" fill="${i%2?M:T}"/><circle cx="120" cy="166" r="10" fill="${IV}"/></g>`;}
+      return o+c(120,236,50,s)+c(120,236,34,D)+d('M120 256 C104 243 100 236 100 229 A10 10 0 0 1 120 226 A10 10 0 0 1 140 229 C140 236 136 243 120 256Z',IV)+'</g>';}},
+    {match:/التدريب والتطوير|تطوير/,draw({D,M,T}){ // تعليمات، نمذجة، تطبيق، تغذية راجعة: دورة تتكرر
+      let o='<g transform="translate(12 14) scale(.9)">';for(let i=0;i<4;i++)o+=`<g transform="rotate(${i*90} 120 234)">`+l('M150 162 A78 78 0 0 1 192 204',T,5,RL)+l('M193 190 L192 205 L178 202',T,5,RL)+'</g>';
+      o+=[[120,156],[198,234],[120,312],[42,234]].map(([x,y])=>c(x,y,23,D)+c(x,y,19,M)).join('');
+      return o+l('M111 149 H129 M111 156 H129 M111 163 H122',IV,3.4,RL)+c(198,234,8,IV)+l('M182 234 Q198 220 214 234 Q198 248 182 234Z',IV,3)+star(120,312,12,IV)+tick(42,234,9,IV,5)+bust(120,268,1.18,IV)+'</g>';}},
+    {match:/ال[أا]جر|المبني على ال[أا]داء/,draw({D,M,T,g}){ // مكافأة تكبر مع كل إنجاز
+      let o='';[2,4,7].forEach((k,i)=>{const x=52+i*68;for(let m=0;m<k;m++){const y=292-m*13;o+=`<ellipse cx="${x}" cy="${y+8}" rx="27" ry="9" fill="${D}"/><ellipse cx="${x}" cy="${y}" rx="27" ry="9" fill="${m===k-1?g:m%2?T:M}"/>`;}
+        const top=292-(k-1)*13;o+=c(x,top-32,14,IV)+tick(x,top-32,6.5,M,4.5);});
+      return o+q(-200,309,640,14,D);}},
+    {match:/النظم/,draw({D,M,T}){ // مدخلات، عملية، مخرجات، وتغذية راجعة
+      let o=l('M58 226 H182',T,5)+l('M196 254 V292 H44 V258',T,4,' stroke-dasharray="8 6"'+RL)+l('M35 267 L44 256 L53 267',T,4,RL);
+      for(let a=0;a<360;a+=45)o+=`<rect x="112" y="179" width="16" height="94" rx="4" transform="rotate(${a} 120 226)" fill="${IV}"/>`;
+      return o+c(120,226,37,IV)+c(120,226,17,D)+R(18,200,52,52,M,8)+l('M32 217 H56 M32 226 H56 M32 235 H48',IV,3.6,RL)+R(170,200,52,52,M,8)+tick(196,227,11,IV,6)+l('M74 220 L82 226 L74 232 M158 220 L166 226 L158 232',IV,4,RL);}},
+    {match:/نهائي/,draw({D,M,T}){ // ورقة معتمدة بختم
+      return R(48,156,130,160,IV,6)+l('M70 184 H156 M70 204 H156 M70 224 H132',T,5,RL)+l('M70 262 H110 M70 280 H100',T,4,RL)+d('M150 268 L140 316 L160 304 L178 316 L172 268Z',M)+c(160,258,32,D)+c(160,258,26,M)+star(160,258,16,IV);}},
+    {match:/مشروع/,draw({D,M,T}){ // خطة تتحول إلى تنفيذ
+      return R(28,164,184,136,D,8)+R(28,164,184,136,'none',8,` stroke="${T}" stroke-width="2.5"`)+[[44,3],[102,2],[160,1]].map(([x,k],j)=>R(x,178,46,8,T,3)+Array.from({length:k},(_,m)=>R(x,194+m*32,46,26,j===2?IV:M,4)).join('')).join('')+tick(183,207,8,M,5);}},
+  ];
   // مقرر غير معروف: كتاب مفتوح
   const GENERIC={draw:({D,T})=>d('M120 200 C96 180 62 178 34 186 V290 C62 282 96 284 120 304Z',IV)+d('M120 200 C144 180 178 178 206 186 V290 C178 282 144 284 120 304Z',T)+l('M52 212 C68 208 86 210 102 218 M52 236 C68 232 86 234 102 242 M52 260 C68 256 86 258 102 266',T,4,RL)+l('M188 212 C172 208 154 210 138 218 M188 236 C172 232 154 234 138 242 M188 260 C172 256 154 258 138 266',D,4,RL)};
 
@@ -87,13 +118,14 @@
     const no=Number((/^course_(\d+)$/.exec(String(courseKey||''))||[])[1]);
     return no>=1&&no<=COURSES.length?no-1:-1;
   }
+  function findUnit(title){const at=UNITS.findIndex(x=>x.match.test(String(title||'')));return at<0?-1:100+at;}
   let uid=0;
-  function colors(index,term){return TERM[((Number(term)||(index>=0?Math.floor(index/3)+1:1))-1)%TERM.length]||TERM[0];}
+  function colors(index,term){return TERM[((Number(term)||(index>=0&&index<100?Math.floor(index/3)+1:1))-1)%TERM.length]||TERM[0];}
   function art(index,term){
     const [G,D,M,T]=colors(index,term),k='cp'+(++uid),u=v=>`url(#${k}${v})`;
     const lg=(id,a,b)=>`<linearGradient id="${k}${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
     return `<defs>${lg('g',IV,T)}${lg('h',M,D)}${lg('b',G,D)}<radialGradient id="${k}s" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${IV}"/><stop offset="1" stop-color="${M}"/></radialGradient></defs><rect x="-400" y="0" width="1040" height="320" fill="${u('b')}"/>`+
-      (COURSES[index]||GENERIC).draw({G,D,M,T,g:u('g'),h:u('h'),s:u('s'),tint:G==='#1733C4'?['#C9D0F0','#6C82EC']:[T,M]});
+      ((index>=100?UNITS[index-100]:COURSES[index])||GENERIC).draw({G,D,M,T,g:u('g'),h:u('h'),s:u('s'),tint:G==='#1733C4'?['#C9D0F0','#6C82EC']:[T,M]});
   }
   function lines(name){
     const out=[''];for(const w of String(name||'').trim().split(/\s+/)){const last=out[out.length-1];if(last&&(last+' '+w).length>13)out.push(w);else out[out.length-1]=(last+' '+w).trim();}
@@ -105,7 +137,7 @@
   }
   const svg=(box,body,cls)=>`<svg class="${cls||''}" viewBox="${box}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${body}</svg>`;
   root.SulukeraPosters={
-    TERM,names:COURSES.map(x=>x.name),find,colors,
+    TERM,names:COURSES.map(x=>x.name),find,findUnit,colors,
     poster:(index,term,name,cls)=>svg('0 0 240 320',art(index,term)+title(name),cls),   // بوستر كامل مع الاسم
     thumb:(index,term,cls)=>svg('20 132 200 188',art(index,term),cls),                  // الرسمة فقط، للقوائم
     scene:(index,term,cls)=>svg('0 116 240 204',art(index,term),cls),                   // الرسمة عريضة، لأعلى الصفحة

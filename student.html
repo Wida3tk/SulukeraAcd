@@ -1354,7 +1354,7 @@ function renderStudentAccountTab(){
         <div class="pro-account-item"><span>البرنامج</span><strong>${escapeHtml(st.program||'إدارة السلوك التنظيمي')}</strong></div>
         <div class="pro-account-item"><span>المسار الحالي</span><strong>${escapeHtml(st.track||'مسار الممارس OBM-P')}</strong></div>
       </div></section>
-      <section class="pro-support-card"><div><strong style="color:#092b77">هل تحتاج إلى تحديث بياناتك؟</strong><div style="font-size:12px;color:var(--muted);margin-top:5px">أرسل طلب التحديث وسنتابع معك.</div></div><button class="btn" onclick="openProfessionalDataUpdateRequest()">✏️ تحديث بياناتي</button></section></div>`;
+      <section class="pro-support-card"><div><strong style="color:#092b77">هل تحتاج إلى تحديث بياناتك؟</strong><div style="font-size:12px;color:var(--muted);margin-top:5px">أرسل طلب التحديث وسنتابع معك.</div></div><button class="btn" onclick="openProfessionalDataUpdateRequest()">تحديث بياناتي</button></section></div>`;
     return;
   }
   document.getElementById('mainContent').innerHTML = `
@@ -2092,6 +2092,8 @@ async function saveProfessionalDiscussion(unitId,button){
     updates[`professionalProgress/${base}/units/${unitId}/updatedAt`]=now;
     await firebase.database().ref().update(updates);
     context.discussions[unitId]=discussion;
+    // First answer: the empty default is not part of dbData yet, so attach it or the page keeps showing the form.
+    dbData.professionalDiscussions={...dbData.professionalDiscussions,[currentUser.fbKey]:{...dbData.professionalDiscussions?.[currentUser.fbKey],[PROFESSIONAL_PROGRAM_ID]:context.discussions}};
     context.progress.units=context.progress.units||{};
     context.progress.units[unitId]={...(context.progress.units[unitId]||{}),discussionSubmitted:true,completed:complete,completedAt:complete?now:null,updatedAt:now};
     toast(complete?'✅ اكتملت الوحدة':'✅ تم حفظ إجابة النقاش وإرسالها للمحاضر');
@@ -3176,10 +3178,10 @@ window.addEventListener('load', initFB);
 <script src="student-cohort-plan.js?v=20261222"></script>
 <script src="coursework-ui.js?v=20261224"></script>
 <!-- واجهة السينما للمتدرب: عرض فقط. حذف هذه الأسطر الثلاثة يعيد الواجهة السابقة كما هي -->
-<link rel="stylesheet" href="student-cinema.css?v=20261229">
-<script src="course-posters.js?v=20261222"></script>
+<link rel="stylesheet" href="student-cinema.css?v=20270104">
+<script src="course-posters.js?v=20270104"></script>
 <script src="student-inquiries.js?v=20261229"></script>
-<script src="student-cinema.js?v=20261229"></script>
+<script src="student-cinema.js?v=20270104"></script>
 <link rel="stylesheet" href="lecturer-grading.css?v=20261011">
 <script src="lecturer-grading.js?v=20261011"></script>
 <script src="faculty-evaluation.js?v=20261021-public-copy"></script>
@@ -3205,6 +3207,8 @@ window.addEventListener('load', initFB);
 <script src="professional-exam-experience.js?v=20270103"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
 <script src="professional-exam-results-ui.js?v=20261118"></script>
+<!-- صفحات البرنامج المهني بواجهة السينما. حذف هذا السطر يعيد صفحات البرنامج السابقة -->
+<script src="professional-cinema.js?v=20270104"></script>
 <link rel="stylesheet" href="platform-announcement.css?v=20261028-centered">
 <script src="platform-announcement.js?v=20261028-corrected"></script>
 <link rel="stylesheet" href="lecturer-grading-gate.css?v=20261102">
