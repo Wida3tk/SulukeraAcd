@@ -1,0 +1,15 @@
+.pc-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.pc-tabs{display:flex;gap:8px;flex-wrap:wrap}.pc-tabs .week-tab{min-height:42px;padding:8px 14px}.pc-count{color:var(--text-muted);font-weight:400;margin-inline-start:4px}
+.pc-new p,.pc-editor p,.pc-foot+p,.pc-editor~.card p{margin:4px 0 0;font-size:13px;line-height:1.8;color:var(--text-muted);max-width:75ch}
+.pc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.pc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px;align-items:end}
+.pc-row label,.pc-session label{display:block;font-size:13px;color:var(--text-muted);min-width:0}
+.pc-row :is(input,select),.pc-session input,.pc-move select{display:block;width:100%;min-width:0;min-height:42px;margin-top:4px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font:inherit;font-size:14px}
+.pc-actions{display:flex;gap:8px;flex-wrap:wrap}.pc-error{color:#B4233A;font-size:13px;margin-top:10px}.pc-error:empty{display:none}
+.pc-state{margin-top:14px;font-size:14px;color:var(--text-muted)}.pc-need{color:#8A5A00}
+.pc-track>summary,.pc-unit>summary{cursor:pointer}.pc-unit{border-top:1px solid var(--border);padding:14px 0}.pc-track>summary+.pc-unit{margin-top:14px}
+.pc-unit>summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;min-height:30px;align-items:center}.pc-unit>summary span{color:var(--text-muted);font-size:13px}
+.pc-session{display:grid;grid-template-columns:minmax(90px,150px) 200px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;padding:12px 0;border-top:1px solid #EEF1F6}.pc-session strong{font-size:14px;font-weight:600;padding-bottom:11px}
+.pc-unit .pc-row{margin-bottom:14px}.pc-foot{display:flex;justify-content:flex-end;margin-bottom:20px}
+.pc-move{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pc-move select{width:auto;margin:0;min-height:36px}.pc-move small{flex-basis:100%;color:var(--text-muted);font-size:12px}
+@media(max-width:850px){.pc-session{grid-template-columns:1fr}.pc-session strong{padding:0}.pc-row :is(input,select),.pc-session input{font-size:16px}.pc-foot .btn{width:100%}}

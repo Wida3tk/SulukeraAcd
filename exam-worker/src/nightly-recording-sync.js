@@ -1,3 +1,4 @@
+import '../../professional-model.js';
 import {recordingCatalog,transferRecordingStep,verifyDirectRecordingAccess} from './zoom-drive-transfer.js';
 const HOSTS=['rushdacd.sa@gmail.com','rushdacd1@gmail.com','RushdABAT@gmail.com'];
 const COURSES={
@@ -44,11 +45,11 @@ export function planNightlyRecording(host,meeting,file,lessons,program,reviewed=
   return {state:'queued',manifest:{...base,folderId:course[1],lessonIds:targets.map(l=>l.id),courseName:targets[0].title.replace(/^المحاضرة\s+\d+\s*[—-]\s*/,'')}};
  }
  if(host==='RushdABAT@gmail.com'&&meeting.meetingId==='86410858243'){
-  const targets=[];for(const [track,t] of Object.entries(program?.tracks||{}))for(const [unit,u] of Object.entries(t.units||{}))if(u.status==='published')for(const [session,s] of Object.entries(u.sessions||{}))if((s.scheduledDate||s.scheduledAt?.slice(0,10))===date&&zoomId(s.zoomUrl)===meeting.meetingId)targets.push({track,unit,session,s,u});
+  const targets=[];for(const {id:cohort,program:own} of SulukeraPro.views(program))for(const [track,t] of Object.entries(own.tracks||{}))for(const [unit,u] of Object.entries(t.units||{}))if(u.status==='published')for(const [session,s] of Object.entries(u.sessions||{}))if((s.scheduledDate||s.scheduledAt?.slice(0,10))===date&&zoomId(s.zoomUrl)===meeting.meetingId)targets.push({track,unit,session,s,u,cohort});
   // Existing professional links are retained, including when stale later-unit dates repeat them.
   if(targets.some(t=>t.s.recordingUrl))return {state:'retained',reason:'EXISTING_PROFESSIONAL_RECORDING_PRESERVED'};
   if(targets.length!==1)return {state:'review',reason:targets.length?'AMBIGUOUS_PROFESSIONAL_SESSION':'NO_EXACT_PROFESSIONAL_SESSION'};
-  const t=targets[0];return {state:'queued',manifest:{...base,folderId:'1ru6Mp64WYQebSXQQbnaNW8oMVqveG8Cw',lessonIds:[`pro:${t.track}:${t.unit}:${t.session}`],courseName:t.u.title+' — '+t.s.title}};
+  const t=targets[0];return {state:'queued',manifest:{...base,folderId:'1ru6Mp64WYQebSXQQbnaNW8oMVqveG8Cw',lessonIds:[`pro:${t.track}:${t.unit}:${t.session}${t.cohort===SulukeraPro.MAIN?'':':'+t.cohort}`],courseName:t.u.title+' — '+t.s.title}};
  }
  return planByLessonLink(base,meeting.meetingId,date,lessons,folders)||{state:'review',reason:'MEETING_NOT_CONFIGURED'};
 }

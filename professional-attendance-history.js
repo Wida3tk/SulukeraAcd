@@ -35,7 +35,7 @@ approveProfessionalAttendance=async function(){
   let imports;
   try{imports=(await fbRef(`professionalPrograms/${PROFESSIONAL_PROGRAM_ID}/attendanceImports`).once('value')).val()||{};}
   catch(error){showToast('⚠️ تعذر التحقق من السجلات السابقة. حاولي مجددًا قبل الاعتماد.');return;}
-  if(Object.values(imports).some(r=>r.unitId===p.unitId&&r.sessionKey===p.sessionKey)){
+  if(Object.values(imports).some(r=>(r.cohortId||'main')===professionalCohortId&&r.unitId===p.unitId&&r.sessionKey===p.sessionKey)){
     showToast('⚠️ لهذا اللقاء سجل معتمد. أزيلي السجل السابق من القائمة أولًا ثم ارفعي الملف الصحيح.');return;
   }
   if(imports[p.hash]){showToast('⚠️ هذا الملف معتمد للقاء آخر؛ راجعيه في قائمة السجلات قبل إعادة رفعه.');return;}
@@ -43,7 +43,7 @@ approveProfessionalAttendance=async function(){
 };
 renderProfessionalAttendanceImporter=function(program){
   const units=professionalAttendanceUnits(program);
-  const rows=Object.entries(professionalAttendanceImportsData||{}).sort(([,a],[,b])=>String(b.importedAt).localeCompare(String(a.importedAt)));
+  const rows=Object.entries(professionalAttendanceImportsData||{}).filter(([,r])=>(r.cohortId||'main')===professionalCohortId).sort(([,a],[,b])=>String(b.importedAt).localeCompare(String(a.importedAt)));
   return professionalAttendanceImporterOriginal(program)+`<section class="card card-accent"><div class="card-title">سجلات الحضور المعتمدة</div><p style="font-size:12px;color:var(--text-muted)">للتصحيح: أزيلي السجل الخاطئ، ثم اختاري اللقاء الصحيح وارفعي الملف واعتمديه من جديد. تُحفظ نسخة أرشيفية قبل الإزالة.</p><div class="table-wrap"><table><thead><tr><th>الوحدة</th><th>اللقاء</th><th>الملف</th><th>المتدربون</th><th>الإجراء</th></tr></thead><tbody>${rows.length?rows.map(([hash,r])=>`<tr><td>${escapeHtml(units.find(u=>u.unitId===r.unitId)?.unit.title||r.unitId)}</td><td>${escapeHtml(String(r.sessionKey).replace('session_','اللقاء '))}</td><td>${escapeHtml(r.fileName||'سجل Zoom')}</td><td>${Number(r.studentsCount)||0}</td><td><button class="btn btn-sm btn-danger" data-attendance-hash="${escapeHtml(hash)}" onclick="removeProfessionalAttendanceImport(this.dataset.attendanceHash,this)">إزالة السجل لإعادة الرفع</button></td></tr>`).join(''):'<tr><td colspan="5">لا توجد سجلات معتمدة.</td></tr>'}</tbody></table></div></section>`;
 };
 async function removeProfessionalAttendanceImport(hash,button){

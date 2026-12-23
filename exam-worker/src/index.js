@@ -22,6 +22,7 @@ import {handleInquiries} from './inquiries.js';
 import {handleFollowup} from './followup.js';
 import "../../academic-policy.js";
 import "../../student-account-policy.js";
+import "../../professional-model.js";
 import { handleCoursework, retryPendingCoursework } from "./coursework.js";
 import {syncExamScheduleMirror} from './exam-schedule-mirror.js';
 const PROJECT_ID = "sulukeraacd";
@@ -157,7 +158,8 @@ async function eligibleStudentKeys(subjectKey, batch, token) {
         student = students?.[studentKey];
       if (
         enrollment?.status === "active" &&
-        student && SulukeraStudentAccount.isActive(student)
+        student && SulukeraStudentAccount.isActive(student) &&
+        SulukeraPro.idFor(enrollment, student) === SulukeraPro.idOfBatch(batch)
       )
         keys.add(studentKey);
     }
@@ -759,18 +761,26 @@ async function professionalLecturerSubjects(auth) {
         .map((value) => String(value).trim().toLowerCase()),
     ),
     allowed = new Set();
-  for (const track of Object.values(program?.tracks || {}))
-    for (const unit of Object.values(track?.units || {}))
-      if (
-        ids.has(
-          String(unit?.lecturerUserId || "")
-            .trim()
-            .toLowerCase(),
-        )
-      )
-        allowed.add("professional_organizational_behavior_final");
+  // Cohorts this lecturer teaches; results of other cohorts stay out of reach.
+  allowed.cohorts = new Set();
+  for (const cohort of SulukeraPro.views(program))
+    for (const track of Object.values(cohort.program?.tracks || {}))
+      for (const unit of Object.values(track?.units || {}))
+        if (
+          ids.has(
+            String(unit?.lecturerUserId || "")
+              .trim()
+              .toLowerCase(),
+          )
+        ) {
+          allowed.add("professional_organizational_behavior_final");
+          allowed.cohorts.add(cohort.id);
+        }
   return allowed;
 }
+const inLecturerCohort = (professional, subjectKey, batch) =>
+  !isProfessionalSubject(subjectKey) ||
+  professional.cohorts.has(SulukeraPro.idOfBatch(batch));
 async function lecturerEvaluations(env, auth) {
   requireRole(auth, "lecturer");
   const subjectRecords = await firebaseRead("subjects", auth.token);
@@ -779,6 +789,7 @@ async function lecturerEvaluations(env, auth) {
       .filter(Boolean)
       .map((value) => String(value).trim().toLowerCase()),
   );
+  const professional = await professionalLecturerSubjects(auth);
   const allowed = new Set([
     ...Object.entries(subjectRecords || {})
       .filter(([, subject]) =>
@@ -789,13 +800,14 @@ async function lecturerEvaluations(env, auth) {
         ),
       )
       .map(([key]) => key),
-    ...(await professionalLecturerSubjects(auth)),
+    ...professional,
   ]);
   if (!allowed.size) return [];
   return (await evaluationAnalytics(env))
     .filter(
       (group) =>
         allowed.has(group.subjectKey) &&
+        inLecturerCohort(professional, group.subjectKey, group.batch) &&
         group.publicationStatus === "published" &&
         group.responseCount >= 3,
     )
@@ -814,6 +826,7 @@ async function lecturerResults(env, auth) {
       .filter(Boolean)
       .map((value) => String(value).trim().toLowerCase()),
   );
+  const professional = await professionalLecturerSubjects(auth);
   const allowedSubjectKeys = new Set([
     ...Object.entries(subjectRecords || {})
       .filter(([, subject]) =>
@@ -824,7 +837,7 @@ async function lecturerResults(env, auth) {
         ),
       )
       .map(([key]) => key),
-    ...(await professionalLecturerSubjects(auth)),
+    ...professional,
   ]);
   if (!allowedSubjectKeys.size) return [];
   const rows = (
@@ -832,7 +845,11 @@ async function lecturerResults(env, auth) {
       `SELECT e.id exam_id,e.subject_key,e.subject_name,e.batch,a.student_key,COUNT(a.id) attempt_count,SUM(CASE WHEN a.status='submitted' THEN 1 ELSE 0 END) submitted_count,SUM(CASE WHEN a.status='in_progress' THEN 1 ELSE 0 END) active_count,MAX(CASE WHEN a.status='submitted' THEN a.score END) best_score,MAX(CASE WHEN a.status='submitted' THEN a.wrong_count END) last_wrong_count,MAX(a.submitted_at) last_submitted_at,CASE WHEN v.student_key IS NULL THEN 0 ELSE 1 END evaluated FROM exams e JOIN attempts a ON a.exam_id=e.id LEFT JOIN evaluations v ON v.exam_id=e.id AND v.student_key=a.student_key GROUP BY e.id,a.student_key ORDER BY e.opens_at DESC,a.student_key`,
     ).all()
   ).results;
-  return rows.filter((row) => allowedSubjectKeys.has(row.subject_key));
+  return rows.filter(
+    (row) =>
+      allowedSubjectKeys.has(row.subject_key) &&
+      inLecturerCohort(professional, row.subject_key, row.batch),
+  );
 }
 async function saveException(request, env, auth) {
   requireRole(auth, "admin");
@@ -882,11 +899,11 @@ async function studentContext(auth) {
   for(const subjectKey of subjectKeys) {
     if(!globalThis.SulukeraAcademicPolicy.subjectAllowed(student,academicSubjects?.[subjectKey],academicPackages||{})) subjectKeys.delete(subjectKey);
   }
-  return { studentKey: auth.profile.studentKey, student, subjectKeys };
+  return { studentKey: auth.profile.studentKey, student, subjectKeys, cohortId: SulukeraPro.idFor(professional, student) };
  
 }
 export async function studentExams(env, auth, previewContext=null) {
-  const { studentKey, student, subjectKeys } = previewContext||await studentContext(auth);
+  const { studentKey, student, subjectKeys, cohortId = SulukeraPro.idFor(null, student) } = previewContext||await studentContext(auth);
   const exams = (
     await env.DB.prepare(
       `SELECT e.*, x.opens_at exception_opens_at,x.closes_at exception_closes_at,x.duration_minutes exception_duration,x.extra_attempts,x.active exception_active FROM exams e LEFT JOIN exam_exceptions x ON x.exam_id=e.id AND x.student_key=? WHERE e.status='published' ORDER BY e.opens_at`,
@@ -896,8 +913,9 @@ export async function studentExams(env, auth, previewContext=null) {
   ).results.filter(
     (exam) =>
       subjectKeys.has(exam.subject_key) &&
-      (isProfessionalSubject(exam.subject_key) ||
-        String(exam.batch).trim().toLowerCase() ===
+      (isProfessionalSubject(exam.subject_key)
+        ? SulukeraPro.idOfBatch(exam.batch) === cohortId
+        : String(exam.batch).trim().toLowerCase() ===
           String(student.batch || "")
             .trim()
             .toLowerCase()) &&
@@ -948,7 +966,7 @@ export async function studentExams(env, auth, previewContext=null) {
   });
 }
 async function startAttempt(request, env, auth, examId) {
-  const { studentKey, student, subjectKeys } = await studentContext(auth);
+  const { studentKey, student, subjectKeys, cohortId } = await studentContext(auth);
   const exam = await env.DB.prepare(
     `SELECT e.*,x.opens_at exception_opens_at,x.closes_at exception_closes_at,x.duration_minutes exception_duration,x.extra_attempts,x.active exception_active FROM exams e LEFT JOIN exam_exceptions x ON x.exam_id=e.id AND x.student_key=? WHERE e.id=? AND e.status='published'`,
   )
@@ -957,8 +975,9 @@ async function startAttempt(request, env, auth, examId) {
   if (
     !exam ||
     !subjectKeys.has(exam.subject_key) ||
-    (!isProfessionalSubject(exam.subject_key) &&
-      String(exam.batch).trim().toLowerCase() !==
+    (isProfessionalSubject(exam.subject_key)
+      ? SulukeraPro.idOfBatch(exam.batch) !== cohortId
+      : String(exam.batch).trim().toLowerCase() !==
         String(student.batch || "")
           .trim()
           .toLowerCase())

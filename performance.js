@@ -22,11 +22,11 @@ function performanceBatchSubjects(b){const names=new Set(b.students.map(s=>s._fb
 function performanceBatchEvaluations(b){const assigned=new Set(performanceBatchSubjects(b).map(s=>s._fbKey));return performanceState.groups.filter(g=>sameBatchName(g.batch,b.batch)&&assigned.has(g.subjectKey));}
 function performanceLecturerAssignments(u){
   const ids=[u.username,u.id,u._fbKey].filter(Boolean),assigned=subjects.filter(s=>ids.includes(s.lecturerUserId));
-  Object.entries(professionalProgramsData||{}).forEach(([programKey,program])=>Object.entries(program.tracks||{}).forEach(([trackKey,track])=>Object.entries(track.units||{}).forEach(([unitKey,unit])=>{
+  Object.entries(professionalProgramsData||{}).forEach(([programKey,base])=>SulukeraPro.views(base).filter(cohort=>cohort.published).forEach(({id:cohort,program})=>Object.entries(program.tracks||{}).forEach(([trackKey,track])=>Object.entries(track.units||{}).forEach(([unitKey,unit])=>{
     if(!ids.includes(unit.lecturerUserId))return;
-    const keys=new Set(Object.entries(professionalEnrollmentsData||{}).filter(([,programs])=>{const enrollment=programs?.[programKey];return enrollment&&enrollment.status==='active'&&(enrollment.selectedTracks?.[trackKey]??trackKey==='track_1');}).map(([key])=>key));
-    assigned.push({_fbKey:programKey+'/'+trackKey+'/'+unitKey,name:unit.title,students:students.map((s,i)=>keys.has(s._fbKey)?i:-1).filter(i=>i>=0)});
-  })));
+    const keys=new Set(Object.entries(professionalEnrollmentsData||{}).filter(([key,programs])=>{const enrollment=programs?.[programKey];return enrollment&&enrollment.status==='active'&&SulukeraPro.idFor(enrollment,students.find(s=>s._fbKey===key))===cohort&&(enrollment.selectedTracks?.[trackKey]??trackKey==='track_1');}).map(([key])=>key));
+    assigned.push({_fbKey:programKey+(cohort===SulukeraPro.MAIN?'':'@'+cohort)+'/'+trackKey+'/'+unitKey,name:unit.title,students:students.map((s,i)=>keys.has(s._fbKey)?i:-1).filter(i=>i>=0)});
+  }))));
   return assigned;
 }
 async function renderPerformance(){

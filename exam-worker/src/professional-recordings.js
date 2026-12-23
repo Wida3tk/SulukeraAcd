@@ -1,5 +1,6 @@
 import {continuousPlaybackRange} from './recording-playback-policy.js';
 import '../../recording-watch-model.js';
+import '../../professional-model.js';
 import {driveFile,checkedVideo,streamVideo,connection} from './drive-recordings.js';
 const programId='organizational_behavior',fail=(message,status=400)=>{const error=new Error(message);error.status=status;throw error;};
 const json=async request=>{try{return await request.json();}catch{fail('INVALID_JSON');}};
@@ -9,7 +10,7 @@ async function context(ctx,auth,studentKey){
  if(!student||!globalThis.SulukeraStudentAccount.isActive(student))fail('STUDENT_NOT_ACTIVE',403);
  const fallback=student.planType==='PROFESSIONAL'||String(student.batch||'').startsWith('PRO-');
  if(!program||enrollment?.status!=='active'&&!(!enrollment&&fallback))fail('PROGRAM_NOT_AVAILABLE',403);
- return {program,enrollment:enrollment||{selectedTracks:{track_1:true}}};
+ return {program:globalThis.SulukeraPro.view(program,globalThis.SulukeraPro.idFor(enrollment,student)),enrollment:enrollment||{selectedTracks:{track_1:true}}};
 }
 function sessionFor(program,enrollment,unitId,sessionKey){
  const match=String(unitId).match(/^(track_\d+)_(unit_\d+)$/);if(!match||!/^session_[1-5]$/.test(sessionKey))fail('INVALID_SESSION');
@@ -41,7 +42,7 @@ export async function handleProfessionalRecordings(request,env,auth,path,ctx){
  const admin=path.startsWith('/admin/');role(auth,...(admin?['admin','academic_admin']:['student']));const key=auth.profile.studentKey;
  if(path==='/admin/professional-recordings/connection')return {data:await connection(env)};
  if(path==='/admin/professional-recordings/preview'&&request.method==='POST'){
-  const value=await json(request),program=await ctx.firebaseRead('professionalPrograms/'+programId,auth.token),session=sessionFor(program,{selectedTracks:{track_1:true,track_2:true,track_3:true}},value.unitId,value.sessionKey),file=driveFile(session.recordingUrl);if(!file)fail('RECORDING_NOT_CONFIGURED',404);
+  const value=await json(request),program=globalThis.SulukeraPro.view(await ctx.firebaseRead('professionalPrograms/'+programId,auth.token),value.cohortId),session=sessionFor(program,{selectedTracks:{track_1:true,track_2:true,track_3:true}},value.unitId,value.sessionKey),file=driveFile(session.recordingUrl);if(!file)fail('RECORDING_NOT_CONFIGURED',404);
   const video=await checkedVideo(env,file),id=crypto.randomUUID(),now=Date.now();
   await env.DB.prepare('INSERT INTO professional_recording_runs VALUES (?,?,?,?,?,?,?,?,0,0,?,0)').bind(id,'admin-preview:'+auth.uid,file.id,value.unitId,value.sessionKey,file.resourceKey,video.duration,now+15*60000,now).run();
   return {data:{title:video.name,duration:video.duration,mediaPath:'/professional-recordings/media/'+id}};

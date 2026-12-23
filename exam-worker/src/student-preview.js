@@ -1,5 +1,6 @@
 import '../../academic-policy.js';
 import '../../student-account-policy.js';
+import '../../professional-model.js';
 import {handleCoursework,isCurrent} from './coursework.js';
 import {startAcademicRecording} from './academic-recording-media.js';
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -20,7 +21,8 @@ export async function resolveStudentPreview(params,auth,ctx){
  const allowed=new Set([...enrolled].filter(k=>root.subjects[k]&&SulukeraAcademicPolicy.subjectAllowed(student,root.subjects[k],root.packages)));
  const professional=enrollment?.status==='active'||!enrollment&&(student.planType==='PROFESSIONAL'||String(student.batch).startsWith('PRO-'));
  if(professional)allowed.add('professional_organizational_behavior_final');
- const resolved={student,studentKey,subjectKeys:allowed},fake={...auth,profile:{role:'student',studentKey,accountStatus:profile?.accountStatus||student.accountStatus}};
+ const cohortId=SulukeraPro.idFor(enrollment,student);root[`professionalPrograms/${PROGRAM}`]=SulukeraPro.view(root[`professionalPrograms/${PROGRAM}`],cohortId);
+ const resolved={student,studentKey,subjectKeys:allowed,cohortId},fake={...auth,profile:{role:'student',studentKey,accountStatus:profile?.accountStatus||student.accountStatus}};
  return {root,key,student,active,enrollment:enrollment||{selectedTracks:{track_1:true}},professional,resolved,fake,allowed,enrolled};
 }
 export async function handleStudentPreview(request,env,auth,path,ctx){
@@ -34,7 +36,7 @@ export async function handleStudentPreview(request,env,auth,path,ctx){
   if(body.lessonId){const l=await env.DB.prepare('SELECT * FROM course_lessons WHERE id=?').bind(String(body.lessonId)).first();if(!l||!allowed.has(l.subject_key)||l.status!=='published')fail('LESSON_NOT_AVAILABLE',403);return {data:{...await startAcademicRecording(env,l),previewOnly:true}};}
   const match=String(body.unitId||'').match(/^(track_[1-3])_(unit_[1-3])$/),unit=match&&root[`professionalPrograms/${PROGRAM}`]?.tracks?.[match[1]]?.units?.[match[2]];
   if(!professional||!match||unit?.status!=='published'||!(enrollment.selectedTracks?.[match[1]]??match[1]==='track_1')||!/^session_[1-5]$/.test(body.sessionKey||''))fail('SESSION_NOT_AVAILABLE',403);
-  return {data:{...await ctx.professionalPreview({unitId:body.unitId,sessionKey:body.sessionKey}),previewOnly:true}};
+  return {data:{...await ctx.professionalPreview({unitId:body.unitId,sessionKey:body.sessionKey,cohortId:resolved.cohortId}),previewOnly:true}};
  }
  let coursework={subjects:[],lessons:[]},exams=[];
  if(active){
