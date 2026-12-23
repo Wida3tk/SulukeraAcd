@@ -20,6 +20,7 @@ import {handleEmailCampaigns} from './email-campaigns.js';
 import {handleLetters,verifyLetter} from './letters.js';
 import {handleInquiries} from './inquiries.js';
 import {handleFollowup} from './followup.js';
+import {handlePayroll} from './payroll.js';
 import "../../academic-policy.js";
 import "../../student-account-policy.js";
 import { handleCoursework, retryPendingCoursework } from "./coursework.js";
@@ -1229,6 +1230,8 @@ export default {
       if(inquiries){const response=reply(request,inquiries.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const followup=await handleFollowup(request,env,auth,path,{firebaseRead});
       if(followup){const response=reply(request,followup.data);response.headers.set('Cache-Control','private, no-store');return response;}
+      const payroll=await handlePayroll(request,env,auth,path,{firebaseRead});
+      if(payroll){const response=reply(request,payroll.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const revenue=await handleRevenue(request,env,auth,path);
       if(revenue){const response=reply(request,revenue.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const preview=await handleStudentPreview(request,env,auth,path,{firebaseRead,firebaseStudentGrades,studentExams,professionalPreview:async body=>{
