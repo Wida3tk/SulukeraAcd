@@ -1,0 +1,169 @@
+/* One look for every admin page: white panels, thin borders, dark numbers.
+   Colour is kept for what needs a decision. Loaded last and scoped to .admin-shell,
+   so trainee and lecturer pages are untouched. Presentation only. */
+.admin-shell .page :is(.card,.analytics-card,.insight-card,.rv-panel,.lp-card,.lp-tools,.evd-dashboard,.px-kpi,.px-program,.obm-overview,.obm-stat,.obm-cohort){background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:none}
+.admin-shell .page .card-title{border:0;padding:0;font-size:16px;font-weight:700;line-height:1.5}
+.admin-shell .page .alert{border-radius:10px;font-weight:400;font-size:14px;line-height:1.7}
+.admin-shell .page .alert-info{background:none;border:0;padding:0;color:var(--text-muted)}
+.admin-shell .page .empty{font-size:14px;color:var(--text-muted)}
+
+/* Page banners become plain headings */
+.admin-shell .page :is(.request-inbox-hero,.lp-hero,.rv-hero,.px-head){background:none!important;color:var(--text);padding:0;border:0;border-radius:0;box-shadow:none}
+.admin-shell .page :is(.request-inbox-hero,.lp-hero,.rv-hero,.px-head) :is(h1,h2),.admin-shell .page .px-exec.pq .px-head h2,.admin-shell .page .px-exec.pq .px-head h2 *{color:var(--text)!important;font-size:20px;font-weight:700;margin:0;line-height:1.5}
+.admin-shell .page :is(.request-inbox-hero,.lp-hero,.rv-hero,.px-head) :is(p,small,.rv-eyebrow,.px-eyebrow,label:not(.rv-btn)){color:var(--text-muted)!important;font-size:14px;opacity:1}
+.admin-shell .page .lp-hero{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.admin-shell .page .lp-hero p{flex:1;margin:0}
+.admin-shell .page .lp-hero .btn{background:#fff;color:var(--text)}
+.admin-shell .page .request-inbox-totals{gap:28px}
+.admin-shell .page .request-inbox-totals>div{display:flex;align-items:baseline;gap:8px;background:none;border:0;padding:0}
+.admin-shell .page .request-inbox-totals strong{font-size:22px}
+.admin-shell .page .request-inbox-totals span{font-size:14px;color:var(--text-muted)}
+
+.admin-shell .page .px-exec.pq .px-head p,.admin-shell .page .px-exec.pq .px-head .px-eyebrow,.admin-shell .page .px-exec .px-eyebrow{color:var(--text-muted)!important}
+.admin-shell .page .px-exec.pq .mt-total .px-ring{display:none}
+
+/* Number tiles share one panel */
+.admin-shell .page :is(.insight-grid,.lp-stats){gap:0;background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.admin-shell .page :is(.insight-card,.lp-stats article){border:0;border-radius:0;padding:18px 20px;box-shadow:none;background:none}
+.admin-shell .page :is(.insight-card,.lp-stats article)+:is(.insight-card,article){border-right:1px solid var(--border)}
+.admin-shell .page .insight-card::after{display:none}
+.admin-shell .page :is(.insight-value,.lp-stats strong){font-size:26px;font-weight:700;line-height:1.3;color:var(--text)}
+.admin-shell .page .lp-stats article:last-child strong{color:#B4233A}
+.admin-shell .page :is(.insight-label,.lp-stats span){font-size:13px;font-weight:400;color:var(--text-muted);margin-top:2px}
+
+/* Tabs and choices */
+.admin-shell .page .week-tab{border-radius:8px;border:1px solid var(--border);background:#fff;font-size:13px;font-weight:500;box-shadow:none}
+.admin-shell .page :is(.week-tab,.workspace-tab).active,.admin-shell .page .ls-admin-tabs .btn[aria-pressed=true]{background:#EAF0FF;border-color:#C6D5FF;color:#1238B8;font-weight:600;box-shadow:none}
+.admin-shell .page .workspace-tabs{border:0;padding:0}
+.admin-shell .page .workspace-tab{border-radius:8px;font-size:13px;font-weight:500}
+.admin-shell .page .filter-toolbar{gap:14px}
+
+/* Delete and similar actions are outlined, never the loudest thing on the page */
+.admin-shell .page .btn-danger{background:#fff;border-color:var(--border);color:#B4233A;box-shadow:none}
+.admin-shell .page .btn-danger:hover{background:#FFF5F6;border-color:#B4233A}
+.admin-shell .page .btn-success{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:none}
+.admin-shell .page .badge{font-weight:500;white-space:nowrap}
+
+/* Tables */
+.admin-shell .page td[style*="display:flex"]{display:table-cell!important}
+.admin-shell .page td[style*="display:flex"]>.btn{margin:2px 0 2px 4px}
+.admin-shell .page td[style*="font-size:11px"]{font-size:13px!important}
+.admin-shell .page .st-group td{background:#F1F4F9;font-weight:600;font-size:13px}
+.admin-shell .page .st-name{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--text);cursor:pointer;text-align:right}
+.admin-shell .page .st-name:hover{color:var(--primary);text-decoration:underline;text-underline-offset:4px}
+.admin-shell .page td .st-sub{display:block;font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+.admin-shell .page .st-actions{white-space:nowrap}
+.admin-shell .page .st-actions .btn+.btn{margin-right:4px}
+
+/* Trainee cards */
+.tc{display:grid;gap:12px;padding:18px;background:#fff;border:1px solid var(--border);border-radius:14px;font:inherit;color:var(--text);text-align:right;cursor:pointer}
+.tc:hover{border-color:var(--primary)}
+.tc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.tc-name{display:block;font-size:16px;font-weight:700}
+.tc small{display:block;font-size:13px;color:var(--text-muted)}
+.tc-avg{flex-shrink:0;text-align:left}
+.tc-avg b{font-size:22px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.tc-tags{display:flex;gap:6px;flex-wrap:wrap}
+
+/* Requests */
+.admin-shell .page .request-type-badge{padding:0;background:none;box-shadow:none;color:var(--text-muted);font-size:13px;font-weight:500}
+.admin-shell .page .request-inbox .request-card-head{background:none}
+.admin-shell .page .request-inbox .request-card{border:1px solid var(--border)!important;border-radius:12px;box-shadow:none}
+.admin-shell .page .request-inbox-detail[open]>summary{background:#FAFBFD}
+.admin-shell .page .request-inbox-group h3{color:var(--text)}
+.admin-shell .page .request-inbox-group h3 span{background:none;padding:0;color:var(--text-muted)}
+.admin-shell .page .request-inbox-age{padding:0;background:none;font-size:13px;font-weight:500;color:var(--text-muted)}
+.admin-shell .page .request-inbox-age-delayed{color:#9A5B00}
+.admin-shell .page .request-inbox-age-urgent{color:#B4233A}
+
+/* Lecturer performance */
+.admin-shell .page .lp-badge{background:none;padding:0;font-size:13px;color:var(--text-muted)}
+.admin-shell .page .lp-late .lp-badge{color:#9A5B00}
+.admin-shell .page .lp-mini div{background:none;padding:6px 0;text-align:right}
+.admin-shell .page .lp-mini strong{font-size:20px}
+.admin-shell .page :is(.lp-mini span,.lp-times,.lp-progress span,.lp-note){font-size:13px;color:var(--text-muted)}
+.admin-shell .page .lp-warning{background:#FFF6E3;color:#6B4300}
+.admin-shell .lp-table th{background:#F1F4F9;color:#40516D}
+
+/* End-of-term evaluation */
+.admin-shell .page .evd-dashboard{padding:20px}
+.admin-shell .page .evd-dashboard h3{font-size:18px;color:var(--text)}
+.admin-shell .page .evd-grid{gap:0 28px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+.admin-shell .page .evd-card{padding:14px 0;border:0;border-top:1px solid var(--border);border-radius:0;box-shadow:none}
+.admin-shell .page .evd-card>span{font-weight:500;font-size:14px;color:var(--text-muted)}
+.admin-shell .page .evd-card-value{margin:6px 0}
+.admin-shell .page .evd-card strong{font-size:26px;font-weight:700;color:var(--text)}
+.admin-shell .page .evd-card .evd-ring{--evd-color:var(--primary)!important}
+.admin-shell .page :is(.evd-card small,.evd-card details,.evd-dashboard header span,.evd-dashboard header p,.evd-dashboard header small,.evd-note){font-size:13px;font-weight:400;color:var(--text-muted)}
+.admin-shell .page .evd-status{background:none;padding:0;color:var(--text-muted)}
+
+/* General reports and revenue */
+.admin-shell .page .px-exec.pq .pq-kpi,.admin-shell .page .px-exec.pq .pq-kpi.is-main,.admin-shell .page .rv-wrap .rv-metric{background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:none;color:var(--text)}
+.admin-shell .page .px-exec.pq .pq-kpi.is-main *{color:var(--text)!important}
+.admin-shell .page .px-exec.pq .mt-total,.admin-shell .page .px-exec.pq .mt-total.is-green{background:#F1F4F9;color:var(--text);border-radius:14px;min-height:0}
+.admin-shell .page .px-exec.pq .mt-total *{color:var(--text)!important}
+.admin-shell .page .px-exec.pq .mt-total:is(::before,::after){display:none}
+.admin-shell .page .rv-wrap .rv-program-tab.selected{background:#EAF0FF;border-color:#C6D5FF;color:#1238B8;box-shadow:none}
+.admin-shell .page .rv-wrap .rv-program-tab.selected *{color:inherit!important}
+.admin-shell .page .rv-wrap .rv-hero .rv-btn:not(.rv-primary){background:#fff;border-color:var(--border);color:var(--text)}
+.admin-shell .page .rv-wrap .rv-hero .rv-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+
+/* Trainee record */
+.sp-sub{margin-top:3px;font-size:14px;color:var(--text-muted)}
+.sp-avg{text-align:center}.sp-avg strong{display:block;font-size:30px;font-weight:700;line-height:1.3}.sp-avg span{font-size:13px;color:var(--text-muted)}
+.admin-shell .page .student-profile-header{background:#fff;color:var(--text);border:1px solid var(--border);border-radius:14px;box-shadow:none}
+.admin-shell .page .student-avatar{background:#EAF0FF;color:#1238B8;border:0;box-shadow:none}
+.admin-shell .page .profile-tab{border:1px solid var(--border);border-radius:8px;font-size:13px;font-weight:500}
+.admin-shell .page .profile-tab.active{background:#EAF0FF;border-color:#C6D5FF;color:#1238B8;font-weight:600;box-shadow:none}
+.admin-shell .page .info-item{background:none;border:0;border-top:1px solid var(--border);border-radius:0;padding:12px 0}
+.admin-shell .page .info-item-label{font-size:13px}
+.admin-shell .page .info-item-value{font-size:15px;font-weight:600}
+.admin-shell .topbar .btn-success{background:#fff;border-color:var(--border);color:var(--text)}
+
+.admin-shell .page .subject-grade-header{background:#fff;color:var(--text);border-bottom:1px solid var(--border)}
+.admin-shell .page .subject-grade-header [style*="--neon"]{color:var(--text-muted)!important}
+
+/* Executive home (view only) */
+.admin-shell #page-dashboard .ar-hero{padding:0;background:none;color:var(--text);border-radius:0}
+.admin-shell #page-dashboard .ar-hero-art{display:none}
+.admin-shell #page-dashboard .ar-hero-title{font-size:24px;color:var(--text)}
+.admin-shell #page-dashboard :is(.ar-hero-date,.ar-hero-line){font-size:14px;color:var(--text-muted)}
+.admin-shell #page-dashboard .ar-hero-badge{background:none;padding:0;color:inherit}
+.admin-shell #page-dashboard .ar-kpis{gap:0;background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.admin-shell #page-dashboard .ar-kpi{border:0;border-radius:0;background:none;padding:18px 20px;transform:none;box-shadow:none}
+.admin-shell #page-dashboard .ar-kpi+.ar-kpi{border-right:1px solid var(--border)}
+.admin-shell #page-dashboard .ar-kpi::after,.admin-shell #page-dashboard .ar-dashboard .ar-ic{display:none}
+.admin-shell #page-dashboard :is(.ar-kpi-label,.ar-kpi-sub){font-size:13px;font-weight:400;color:var(--text-muted)}
+.admin-shell #page-dashboard .ar-kpi-value{margin-top:4px;font-size:26px;color:var(--text)}
+.admin-shell #page-dashboard .ar-kpi .ar-spark{color:var(--primary)}
+.admin-shell #page-dashboard .ar-dashboard .ar-card[class*="ar-tone-"]{border:1px solid var(--border);border-radius:14px;box-shadow:none}
+.admin-shell #page-dashboard .ar-dashboard .ar-card .ops-card-title{font-size:16px;font-weight:700}
+.admin-shell #page-dashboard .ar-dashboard .ar-card .ops-card-note{margin-inline-start:0;font-size:13px}
+.admin-shell #page-dashboard .ar-dashboard .ops-empty{background:none;color:var(--text-muted);font-weight:400;justify-content:flex-start;padding:12px 0}
+.admin-shell #page-dashboard .ar-dashboard .ops-empty::before{display:none}
+
+@media(max-width:980px){
+ .admin-shell .page .insight-card:nth-child(odd),.admin-shell .page .lp-stats article:nth-child(odd){border-right:0!important}
+ .admin-shell .page .insight-card:nth-child(n+3),.admin-shell .page .lp-stats article:nth-child(n+3){border-top:1px solid var(--border)}
+ .admin-shell .page .lp-stats{grid-template-columns:1fr 1fr}
+}
+@media(max-width:760px){
+ .admin-shell #page-dashboard .ar-kpis{grid-template-columns:1fr 1fr}
+ .admin-shell #page-dashboard .ar-kpi:nth-child(odd){border-right:0!important}
+ .admin-shell #page-dashboard .ar-kpi:nth-child(n+3){border-top:1px solid var(--border)}
+ /* the trainee list reads as stacked rows instead of scrolling sideways */
+ .admin-shell .page .st-table,.admin-shell .page .st-table tbody,.admin-shell .page .st-table tr,.admin-shell .page .st-table td{display:block}
+ .admin-shell .page .st-table :is(thead,td.mono){display:none}
+ .admin-shell .page .st-table tr:not(.st-group){padding:14px 0;border-bottom:1px solid var(--border)}
+ .admin-shell .page .st-table tr:not(.st-group) td{padding:2px 0;border:0}
+ .admin-shell .page .st-table td[data-l]::before{content:attr(data-l) ': ';font-size:13px;color:var(--text-muted)}
+ .admin-shell .page .st-table .st-actions{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px}
+ .admin-shell .page .st-table .st-actions .btn{margin:0;min-height:40px}
+}
+@media(max-width:620px){
+ .admin-shell .page .student-avatar{display:none}
+ .admin-shell .page .student-profile-header{padding:16px}
+ .admin-shell .page .insight-grid{grid-template-columns:1fr 1fr}
+ .admin-shell .page .filter-toolbar{grid-template-columns:minmax(0,1fr)!important}
+ .admin-shell .page .request-inbox-totals>div{flex:none;padding:0}
+}
