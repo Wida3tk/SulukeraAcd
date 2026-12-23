@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('const adminNavGroups=['),source=html.slice(start,html.indexOf('];\n',start)+2);
 const ctx=vm.createContext({console});vm.runInContext(source+';globalThis.adminNavGroups=adminNavGroups;'+fs.readFileSync('admin-roles.js','utf8'),ctx);
 const pages=()=>vm.runInContext('visibleAdminNavGroups().flatMap(g=>g.items.flatMap(i=>i.tabs?i.tabs.map(t=>t.id):[i.id]))',ctx);
-const EVERY='alerts inquiries traineefollowup schedule productivity payroll cohorts coursework discussionreview exams graduationprojects students cards reports studentpreview certificates whatsappmessages emailcampaigns professionalstudents professionalprogress professionalprogram evaluations lecturerperformance performance revenue users programs settings semesters subjects batchplans grades'.split(' ');
+const EVERY='alerts inquiries traineefollowup schedule productivity cohorts coursework discussionreview exams graduationprojects students cards reports studentpreview certificates whatsappmessages emailcampaigns professionalstudents professionalprogress professionalprogram evaluations lecturerperformance performance revenue users programs settings semesters subjects batchplans grades'.split(' ');
 ctx.currentUser={role:'admin'};assert.deepEqual([...pages()].sort(),[...EVERY].sort());
 for(const id of EVERY)assert(id==='whatsappmessages'||html.includes(`id="page-${id}"`),id);
 ctx.currentUser={role:'admin',adminProfile:'assistant'};

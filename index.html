@@ -310,7 +310,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
 <link rel="stylesheet" href="admin-shell.css?v=20261119-brand">
 <link rel="stylesheet" href="admin-roles.css?v=20261224">
-<link rel="stylesheet" href="admin-home.css?v=20270101">
+<link rel="stylesheet" href="admin-home.css?v=20261231">
 </head>
 <body>
 
@@ -493,9 +493,6 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 
       <!-- TRAINEE FOLLOW-UP -->
       <div class="page" id="page-traineefollowup"><div id="traineeFollowupContent"></div></div>
-
-      <!-- SUPERVISOR PAY -->
-      <div class="page" id="page-payroll"><div id="payrollContent"></div></div>
 
       <!-- CARDS -->
       <div class="page" id="page-cards">
@@ -2676,7 +2673,7 @@ const adminNavGroups=[
     {id:'inquiries',icon:'💬',label:'الاستفسارات'},
     {id:'traineefollowup',icon:'🧭',label:'متابعة المتدربين'},
     {id:'schedule',icon:'📅',label:'الجدول'},
-    {id:'productivity',icon:'⏱️',label:'الساعات والمستحقات',tabs:[{id:'productivity',label:'ساعات المشرفين'},{id:'payroll',label:'المستحقات'}]}
+    {id:'productivity',icon:'⏱️',label:'ساعات المشرفين'}
   ]},
   {id:'academic',icon:'📚',label:'الدفعات والتدريس',items:[
     {id:'cohorts',icon:'🗂️',label:'الدفعات'},
@@ -2751,7 +2748,7 @@ const pageTitles={
   performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة المتدربين',
   'student-profile':'سجل الطالب',cards:'بطاقات المتدربين',users:'المحاضرون والمستخدمون',
   grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'ساعات المشرفين',
-  settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات والخطابات',inquiries:'الاستفسارات',traineefollowup:'متابعة المتدربين',payroll:'مستحقات المشرفين',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
+  settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات والخطابات',inquiries:'الاستفسارات',traineefollowup:'متابعة المتدربين',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
 };
 function navTo(pageId, el) {
   if(typeof adminPageAllowed==='function'&&!adminPageAllowed(pageId)){showToast('⚠️ هذه الصفحة غير متاحة لهذا الحساب');pageId='dashboard';el=null;}
@@ -2826,7 +2823,6 @@ function refreshPage(p) {
   if (p==='certificates') renderCertificateLab();
   if (p==='inquiries') renderInquiriesPage();
   if (p==='traineefollowup') renderTraineeFollowup();
-  if (p==='payroll') renderPayroll();
 }
 
 // ══════════════════════════════════════════════
@@ -3023,7 +3019,7 @@ function renderAdminDashboard(){
     <div class="ah-main">
       <section class="ah-panel ah-attention"><header><h3>يحتاج متابعة</h3>${typeof refreshSmartAlerts==='function'?'<button type="button" class="ah-link" onclick="refreshSmartAlerts()">تحديث</button>':''}</header>
         <div data-recording-slot></div>
-        <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div><div data-letter-tasks>${typeof SulukeraLettersAdmin!=='undefined'?SulukeraLettersAdmin.tasks():''}</div><div data-followup-tasks>${typeof SulukeraFollowup!=='undefined'?SulukeraFollowup.tasks():''}</div><div data-payroll-tasks>${typeof SulukeraPayroll!=='undefined'?SulukeraPayroll.tasks():''}</div>
+        <div data-inquiry-tasks>${typeof SulukeraInquiriesAdmin!=='undefined'?SulukeraInquiriesAdmin.tasks():''}</div><div data-letter-tasks>${typeof SulukeraLettersAdmin!=='undefined'?SulukeraLettersAdmin.tasks():''}</div><div data-followup-tasks>${typeof SulukeraFollowup!=='undefined'?SulukeraFollowup.tasks():''}</div>
         <div data-cohort-tasks></div>
         ${actions.map(task).join('')}
         ${typeof smartAlertsCard==='function'?smartAlertsCard({bare:true}):''}
@@ -8575,9 +8571,8 @@ async function cleanDuplicateStudents(){
 <script src="letters-admin.js?v=20261231"></script>
 <script src="inquiries-admin.js?v=20261229"></script>
 <script src="followup-admin.js?v=20261230"></script>
-<script src="payroll-admin.js?v=20270101"></script>
 <script src="admin-roles.js?v=20261231"></script>
-<script src="admin-smart.js?v=20270101"></script>
+<script src="admin-smart.js?v=20261231"></script>
 <script src="admin-shell.js?v=20261231"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>

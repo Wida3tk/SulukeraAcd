@@ -10,7 +10,7 @@ const labels = [
   ['/admin/exams','إدارة الاختبارات'], ['/admin/exceptions','استثناء اختبار'],
   ['/admin/evaluations','إدارة تقييم المقررات'], ['/admin/zoom-attendance','إدارة الحضور'],
   ['/admin/recording','إدارة التسجيلات'], ['/admin/student-preview','معاينة حساب طالب'],
-  ['/admin/email','إدارة الرسائل'], ['/admin/letters','إدارة الإفادات والخطابات'], ['/admin/inquiries','إدارة الاستفسارات'], ['/admin/followup','متابعة المتدربين'], ['/admin/payroll','مستحقات المشرفين'], ['/coursework','إدارة أعمال المقرر'],
+  ['/admin/email','إدارة الرسائل'], ['/admin/letters','إدارة الإفادات والخطابات'], ['/admin/inquiries','إدارة الاستفسارات'], ['/admin/followup','متابعة المتدربين'], ['/coursework','إدارة أعمال المقرر'],
   ['/graduation','إدارة مشاريع التخرج'], ['/revenue','إدارة المالية'],
   ['/professional','إدارة البرنامج المهني'],
 ];
