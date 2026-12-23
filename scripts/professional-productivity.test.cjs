@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 require('../productivity-ledger.js');
-const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('async function approveProfessionalAttendance(){'),end=html.indexOf('\nfunction ',start);
+const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('async function approveProfessionalAttendance(){'),end=html.indexOf('\n}',start)+2;
 const meeting={start:'2026-10-04T15:00:00Z',end:'2026-10-04T17:10:00Z',durationMinutes:130,source:'zoom_meeting_summary'};
 const writes=[],ledger={},context={Date,console,SulukeraProductivity,PROFESSIONAL_PROGRAM_ID:'obm',SulukeraPro:{MAIN:'main'},professionalCohortId:'main',currentUser:{username:'admin'},students:[{_fbKey:'student',id:'S1'}],professionalProgressData:{},professionalAttendanceAliasesData:{},professionalAttendanceImportsData:{},confirm:()=>true,showToast:()=>{},renderProfessionalAttendancePreview:()=>{},normalizeProfessionalName:v=>v,getProfessionalProgram:()=>({tracks:{t:{units:{u:{lecturerUserId:'Aalmubaddal'}}}}}),mergeProfessionalAttendanceIntervals:()=>120,fbRef:()=>({update:async update=>writes.push(update)}),applyImportedProductivity:item=>ledger[item.path]=item.record};
 vm.createContext(context);vm.runInContext(html.slice(start,end),context);

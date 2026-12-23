@@ -34,21 +34,22 @@ approveProfessionalAttendance=async function(){
   const p=professionalAttendancePreview;if(!p)return;
   let imports;
   try{imports=(await fbRef(`professionalPrograms/${PROFESSIONAL_PROGRAM_ID}/attendanceImports`).once('value')).val()||{};}
-  catch(error){showToast('⚠️ تعذر التحقق من السجلات السابقة. حاولي مجددًا قبل الاعتماد.');return;}
+  catch(error){showToast('⚠️ تعذر التحقق من السجلات السابقة. حاول مرة أخرى قبل الاعتماد.');return;}
   if(Object.values(imports).some(r=>(r.cohortId||'main')===professionalCohortId&&r.unitId===p.unitId&&r.sessionKey===p.sessionKey)){
-    showToast('⚠️ لهذا اللقاء سجل معتمد. أزيلي السجل السابق من القائمة أولًا ثم ارفعي الملف الصحيح.');return;
+    showToast('⚠️ لهذا اللقاء سجل معتمد. أزل السجل السابق من القائمة أولًا ثم ارفع الملف الصحيح.');return;
   }
-  if(imports[p.hash]){showToast('⚠️ هذا الملف معتمد للقاء آخر؛ راجعيه في قائمة السجلات قبل إعادة رفعه.');return;}
+  if(imports[p.hash]){showToast('⚠️ هذا الملف معتمد للقاء آخر؛ راجعه في قائمة السجلات قبل إعادة رفعه.');return;}
   return professionalAttendanceApproveOriginal();
 };
 renderProfessionalAttendanceImporter=function(program){
   const units=professionalAttendanceUnits(program);
   const rows=Object.entries(professionalAttendanceImportsData||{}).filter(([,r])=>(r.cohortId||'main')===professionalCohortId).sort(([,a],[,b])=>String(b.importedAt).localeCompare(String(a.importedAt)));
-  return professionalAttendanceImporterOriginal(program)+`<section class="card card-accent"><div class="card-title">سجلات الحضور المعتمدة</div><p style="font-size:12px;color:var(--text-muted)">للتصحيح: أزيلي السجل الخاطئ، ثم اختاري اللقاء الصحيح وارفعي الملف واعتمديه من جديد. تُحفظ نسخة أرشيفية قبل الإزالة.</p><div class="table-wrap"><table><thead><tr><th>الوحدة</th><th>اللقاء</th><th>الملف</th><th>المتدربون</th><th>الإجراء</th></tr></thead><tbody>${rows.length?rows.map(([hash,r])=>`<tr><td>${escapeHtml(units.find(u=>u.unitId===r.unitId)?.unit.title||r.unitId)}</td><td>${escapeHtml(String(r.sessionKey).replace('session_','اللقاء '))}</td><td>${escapeHtml(r.fileName||'سجل Zoom')}</td><td>${Number(r.studentsCount)||0}</td><td><button class="btn btn-sm btn-danger" data-attendance-hash="${escapeHtml(hash)}" onclick="removeProfessionalAttendanceImport(this.dataset.attendanceHash,this)">إزالة السجل لإعادة الرفع</button></td></tr>`).join(''):'<tr><td colspan="5">لا توجد سجلات معتمدة.</td></tr>'}</tbody></table></div></section>`;
+  return professionalAttendanceImporterOriginal(program)+`<details class="card pa-fold" data-key="registers"><summary class="card-title">سجلات الحضور المعتمدة (${rows.length})</summary>${rows.length?`<p class="pa-note">للتصحيح: أزل السجل الخاطئ، ثم ارفع الملف الصحيح واعتمده. تُحفظ نسخة أرشيفية قبل الإزالة، ولا تتغير المشاهدة أو المناقشات أو الاختبارات.</p><div class="table-wrap"><table><thead><tr><th>الوحدة</th><th>اللقاء</th><th>الملف</th><th>المتدربون</th><th></th></tr></thead><tbody>${rows.map(([hash,r])=>`<tr><td>${escapeHtml(units.find(u=>u.unitId===r.unitId)?.unit.title||r.unitId)}</td><td>${escapeHtml(String(r.sessionKey).replace('session_','اللقاء '))}</td><td>${escapeHtml(r.fileName||'سجل Zoom')}</td><td>${Number(r.studentsCount)||0}</td><td><button class="btn btn-sm btn-danger" data-attendance-hash="${escapeHtml(hash)}" onclick="removeProfessionalAttendanceImport(this.dataset.attendanceHash,this)">إزالة السجل</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="ah-empty">لا توجد سجلات معتمدة.</p>'}</details>`;
 };
 async function removeProfessionalAttendanceImport(hash,button){
   if(!isAdminRole())return;
-  if(!confirm('إزالة أثر هذا الملف من حضور اللقاء؟ ستُحفظ نسخة أرشيفية، ولن تتغير المشاهدة أو المناقشات أو الاختبارات. بعد الإزالة ارفعي السجل الصحيح.'))return;
+  // The first press asks; only the second one removes.
+  if(button&&button.dataset.sure!=='1'){button.dataset.sure='1';button.textContent='تأكيد إزالة الحضور';return;}
   if(button)button.disabled=true;
   try{
     const root=(await fbRef().once('value')).val()||{};
@@ -64,6 +65,6 @@ async function removeProfessionalAttendanceImport(hash,button){
     }
     delete professionalAttendanceImportsData[hash];professionalAttendancePreview=null;
     renderProfessionalProgressAdmin();showToast(`✅ تمت إزالة السجل وأثره عن ${plan.count} متدرب/ة. يمكنك رفع الصحيح الآن.`);
-  }catch(error){console.error('remove attendance import',error);showToast('⚠️ تعذر إزالة السجل؛ لم يتم اعتماد الإزالة. حدّثي الصفحة وحاولي مجددًا.');}
+  }catch(error){console.error('remove attendance import',error);showToast('⚠️ تعذر إزالة السجل؛ لم يتم اعتماد الإزالة. حدّث الصفحة وحاول مرة أخرى.');}
   finally{if(button)button.disabled=false;}
 }
