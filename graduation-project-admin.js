@@ -1,4 +1,16 @@
-let gpAdminView='overview';
+let gpAdminView='overview',gpAdminProjectId='';
+// The project being managed: the chosen one, otherwise a running project before a completed one.
+function gpAdminItem(){const list=graduationProjectsAdminData||[];return list.find(row=>row.project.id===gpAdminProjectId)||list.find(row=>row.project.status!=='completed')||list[0];}
+function gpAdminChooseProject(id){gpAdminProjectId=id;gpAdminView='overview';return renderGraduationProjectsAdmin();}
+function gpAdminProjectPicker(item){
+ const host=document.getElementById('graduationProjectsAdminContent'),done=item.project.status==='completed';
+ const label=p=>p.batch+' '+p.plan_type+(p.status==='completed'?' (مكتمل)':'');
+ host.insertAdjacentHTML('afterbegin','<div class="gpa-tools"><label>المشروع<select id="gpaProject" onchange="gpAdminChooseProject(this.value)">'+graduationProjectsAdminData.map(row=>'<option value="'+escapeHtml(row.project.id)+'" '+(row===item?'selected':'')+'>'+escapeHtml(label(row.project))+'</option>').join('')+'</select></label></div>');
+ if(!done)return;
+ // Saving settings reopens a project on the server, which would take the graduates' status away.
+ const settings=host.querySelector('[data-gpa-panel="settings"]');settings.querySelectorAll('input,button').forEach(field=>field.disabled=true);
+ settings.insertAdjacentHTML('afterbegin','<p class="gpa-warning">هذا المشروع مكتمل ومتدربوه متخرجون، لذلك إعداداته للعرض فقط.</p>');
+}
 function gpAdminTab(tab){
  const host=document.getElementById('graduationProjectsAdminContent');if(!host)return;
  gpAdminView=tab;host.querySelectorAll('[data-gpa-panel]').forEach(panel=>panel.hidden=panel.dataset.gpaPanel!==tab);
