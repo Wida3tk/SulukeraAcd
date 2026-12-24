@@ -70,7 +70,7 @@ function gpAdminAttendance(item){
 }
 function gpClearAttendancePreview(){gpAttendanceImport=null;const host=document.getElementById('gpImportPreview');if(host)host.innerHTML='';const file=document.getElementById('gpImportFile');if(file)file.value='';}
 async function gpReadAttendanceFile(input){
- const item=graduationProjectsAdminData.find(r=>String(r.project.batch).toUpperCase()==='Q1'&&r.project.plan_type==='QASP-S'),file=input.files?.[0],host=document.getElementById('gpImportPreview');gpAttendanceImport=null;if(!file||!item)return;
+ const item=gpAdminItem(),file=input.files?.[0],host=document.getElementById('gpImportPreview');gpAttendanceImport=null;if(!file||!item)return;
  if(file.size>10*1024*1024){input.value='';return showToast('حجم الملف يجب ألا يتجاوز 10MB');}
  if(typeof XLSX==='undefined')return showToast('تعذر تحميل مكتبة Excel، حدّثي الصفحة');
  const meetingIndex=Number(document.getElementById('gpImportMeeting').value);host.innerHTML='<p role="status">جاري قراءة ملف الحضور…</p>';
@@ -103,7 +103,7 @@ function gpAdminAttendanceTable(item){
  return `<section class="card"><div class="card-title">حضور لقاءات مشروع التخرج</div><p class="gp-admin-note">رصد مستقل لكل لقاء: ✓ حضر · ✕ لم يحضر. اترك الحالة «لم يُرصد» حتى تأكيد الحضور.</p><div class="table-wrap"><table class="gp-attendance-admin"><thead><tr><th>الطالب</th>${meetings.map((m,i)=>`<th>اللقاء ${i+1}<br><small>${m.at?gpDate(m.at):'الموعد لاحقًا'}</small></th>`).join('')}</tr></thead><tbody>${eligible.map((student,rowIndex)=>`<tr><td>${escapeHtml(graduationStudentName(student.student_key))}</td>${meetings.map((m,i)=>{const value=(item.attendance||[]).find(a=>a.student_key===student.student_key&&a.meeting_index===i)?.attended;return `<td><select aria-label="اللقاء ${i+1} — ${escapeHtml(graduationStudentName(student.student_key))}" onchange="gpSaveAttendance(${rowIndex},${i},this)"><option value="" ${value==null?'selected':''}>لم يُرصد</option><option value="1" ${value===1?'selected':''}>✓ حضر</option><option value="0" ${value===0?'selected':''}>✕ لم يحضر</option></select></td>`;}).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 async function gpSaveAttendance(row,index,select){
- const item=graduationProjectsAdminData.find(r=>String(r.project.batch).toUpperCase()==='Q1'&&r.project.plan_type==='QASP-S');if(!item)return;
+ const item=gpAdminItem();if(!item)return;
  const eligible=item.students.filter(r=>r.eligible&&students.some(s=>s._fbKey===r.student_key&&SulukeraStudentAccount.isActive(s))),student=eligible[row];if(!student)return;
  const old=(item.attendance||[]).find(a=>a.student_key===student.student_key&&a.meeting_index===index)?.attended;select.disabled=true;
  try{const attended=select.value===''?null:select.value==='1';await secureAdminExamRequest('/admin/graduation-projects/attendance',{method:'POST',body:JSON.stringify({projectId:item.project.id,studentKey:student.student_key,meetingIndex:index,attended})});item.attendance=(item.attendance||[]).filter(a=>!(a.student_key===student.student_key&&a.meeting_index===index));if(attended!==null)item.attendance.push({student_key:student.student_key,meeting_index:index,attended:attended?1:0});showToast('تم حفظ الحضور');}catch{select.value=old==null?'':String(old);showToast('تعذر حفظ الحضور، أعد المحاولة');}finally{select.disabled=false;}

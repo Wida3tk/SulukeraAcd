@@ -8,9 +8,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
   window.getStudentFullName=s=>s.name;window.graduationStudentName=key=>students.find(s=>s._fbKey===key)?.name||key;
   window.graduationEligibilityMeta=()=>({status:'eligible',label:'مؤهل',detail:'مكتمل'});window.SulukeraStudentAccount={isActive:()=>true};window.riyadhDateTimeLocal=()=>'';window.gpDate=()=> '21 أكتوبر';window.gpAdminAttendance=()=>'<section class="card" id="fixtureAttendance">الحضور</section>';window.showToast=()=>{};
   window.graduationProjectsAdminData=[];window.fixture={project:{id:'p',batch:'Q1',plan_type:'QASP-S',required_semesters:4,topics:['موضوع أول','موضوع ثان','موضوع ثالث','موضوع رابع'],generalMeetings:[]},students:students.map(s=>({student_key:s._fbKey,eligible:1})),groups:[{id:'a',name:'مجموعة ألف',topic:'موضوع أول',members:['s0','s1'],leader_student_key:'s0',submissions:[{id:'f',file_name:'مشروع.pdf'}],requests:[],grade:null},{id:'b',name:'مجموعة باء',topic:'موضوع ثان',members:['s2'],leader_student_key:'s2',submissions:[],requests:[],grade:{content_score:0,methodology_score:0,output_score:0,presentation_score:0,total_score:0}}]};
-  window.secureAdminExamRequest=async()=>({projects:[fixture]});
+  window.requests=[];window.showLoader=()=>{};window.graduationSaudiIso=v=>v||'';window.finished={project:{...fixture.project,id:'old',status:'completed',topics:['قديم']},students:[],groups:[]};
+  window.secureAdminExamRequest=async(path,options)=>{requests.push([path,options?.method||'GET',options?.body||'']);return {projects:[finished,fixture]};};
  });
- const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('async function renderGraduationProjectsAdmin()'),end=html.indexOf('\nasync function saveGraduationConfig',start);await page.addScriptTag({content:html.slice(start,end)});await page.evaluate(()=>renderGraduationProjectsAdmin());
+ const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('async function renderGraduationProjectsAdmin()'),end=html.indexOf('\nasync function saveGraduationGroup',start);await page.addScriptTag({content:html.slice(start,end)});await page.evaluate(()=>renderGraduationProjectsAdmin());
  assert.equal(await page.locator('[data-gpa-panel]:visible').count(),1);assert.equal(await page.locator('[data-gpa-panel="overview"]').isVisible(),true);
  assert.equal(await page.locator('[data-gpa-editor]:visible').count(),0);assert.match(await page.locator('.gpa-stats').innerText(),/16/);
  await page.getByRole('tab',{name:'الطلاب والانضمام',exact:true}).click();await page.locator('#gpaStudentFilter').selectOption('unjoined');assert.equal(await page.locator('[data-gpa-student]:visible').count(),16);
@@ -25,6 +26,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
  await page.getByRole('tab',{name:'الإعدادات',exact:true}).click();assert.equal(await page.locator('#gp_topic_0').inputValue(),'موضوع أول');
  await page.getByRole('tab',{name:'نظرة عامة',exact:true}).click();await page.screenshot({path:'.tools/graduation-admin-overview.png',fullPage:true});
  await page.getByRole('tab',{name:'المجموعات والتقييم',exact:true}).click();await page.locator('#gpaSearch').fill('غير موجود');assert.equal(await page.locator('#gpaNoGroups').isVisible(),true);await page.locator('#gpaSearch').fill('');await page.screenshot({path:'.tools/graduation-admin-groups.png',fullPage:true});
- await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'.tools/graduation-admin-mobile.png',fullPage:true});assert.deepEqual(errors,[]);
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'.tools/graduation-admin-mobile.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>requests.every(r=>r[1]==='GET')),true,'opening the page never writes');
+ assert.equal(await page.locator('#gpaProject').inputValue(),'p','a running project opens before a completed one');
+ await page.evaluate(()=>saveGraduationConfig('p'));assert.equal(await page.evaluate(()=>requests.filter(r=>r[0].endsWith('/config')).length),1);
+ await page.locator('#gpaProject').selectOption('old');await page.waitForFunction(()=>document.getElementById('gpaProject')?.value==='old');
+ assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-gpa-panel="settings"] input,[data-gpa-panel="settings"] button')].every(f=>f.disabled)),true);
+ await page.evaluate(()=>saveGraduationConfig('old'));assert.equal(await page.evaluate(()=>requests.filter(r=>r[0].endsWith('/config')).length),1,'a completed project is never reopened');
+ assert.deepEqual(errors,[]);
  console.log('PASS: single-panel navigation, memberships, unjoined roster, group search, seats, zero-grade preservation, required rubric, leader selection, retained drafts, settings, attendance and mobile layout.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
