@@ -260,16 +260,16 @@
     host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${(professional?[currentUser.data.id,currentUser.data.program||'إدارة السلوك التنظيمي']:[currentUser.data.id,currentUser.data.batch,currentUser.data.planType]).filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${professional?'':line('achievement','إنجازي')}${!professional&&root.SulukeraInquiries?line('inquiries','استفساراتي','SulukeraInquiries.all()'):''}${rest.map(i=>line(i.id,esc(text(i.label)))).join('')}</div><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
   }
 
-  /* ---------- appearance: night (default), day, or the device's own setting ---------- */
-  const THEMES=[['night','ليلي','<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>'],['day','نهاري','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>'],['auto','حسب الجهاز','<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6"/>']];
+  /* ---------- appearance: day (default), night, or the device's own setting ---------- */
+  const THEMES=[['day','نهاري','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>'],['night','ليلي','<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>'],['auto','حسب الجهاز','<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6"/>']];
   const deviceDay=root.matchMedia?.('(prefers-color-scheme: light)');
-  let themeMemory='night';
-  function themeChoice(){try{themeMemory=localStorage.getItem('sulukera-theme')||themeMemory;}catch{}return THEMES.some(t=>t[0]===themeMemory)?themeMemory:'night';}
+  let themeMemory='day';
+  function themeChoice(){try{themeMemory=localStorage.getItem('sulukera-theme')||themeMemory;}catch{}return THEMES.some(t=>t[0]===themeMemory)?themeMemory:'day';}
   function paint(){
     const choice=themeChoice(),day=active&&(choice==='day'||choice==='auto'&&!!deviceDay?.matches);
     if(day)document.documentElement.dataset.theme='day';else delete document.documentElement.dataset.theme;
     const box=document.getElementById('cinTheme');if(!box)return;
-    box.querySelector('summary').innerHTML=icon(THEMES[day?1:0][2]);
+    box.querySelector('summary').innerHTML=icon(THEMES[day?0:1][2]);
     box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===choice)));
   }
   function theme(choice){themeMemory=choice;try{localStorage.setItem('sulukera-theme',choice);}catch{}paint();const box=document.getElementById('cinTheme');if(box){box.open=false;box.querySelector('summary').focus();}}
