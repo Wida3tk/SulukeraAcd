@@ -1053,11 +1053,11 @@ function renderStudentHomeTab(){
   document.getElementById('mainContent').innerHTML = `
     <div class="student-header">
       <div class="student-avatar">${(st.firstName||'؟')[0]}</div>
-      <div style="flex:1">
-        <div style="font-size:22px;font-weight:800">${escapeHtml(welcome.title)}</div>
+      <div style="flex:1" data-stage-welcome>
+        <div data-welcome-title style="font-size:22px;font-weight:800">${escapeHtml(welcome.title)}</div>
         <div style="margin-top:8px;font-size:14px">أهلًا ${escapeHtml(fullName)}</div>
-        <div style="margin-top:10px;font-size:13px;line-height:1.9;max-width:760px">${escapeHtml(welcome.body)}</div>
-        ${isGraduationProjectStageStudent(st)?'<button class="btn-out" style="margin-top:12px" onclick="switchAppTab(\'graduation-project\',getAppTabButtonById(\'graduation-project\'))">🎓 الانتقال إلى مشروع التخرج</button>':''}
+        <div data-welcome-body style="margin-top:10px;font-size:13px;line-height:1.9;max-width:760px">${escapeHtml(welcome.body)}</div>
+        ${isGraduationProjectStageStudent(st)?'<button data-open-project class="btn-out" style="margin-top:12px" onclick="switchAppTab(\'graduation-project\',getAppTabButtonById(\'graduation-project\'))">🎓 الانتقال إلى مشروع التخرج</button>':''}
         <div style="font-size:12px;color:rgba(255,255,255,0.7);margin-top:3px">${st.id} · ${st.batch||'—'} · ${st.planType||'—'}</div>
         <div style="margin-top:8px;font-size:13px;color:var(--neon)">${motivation}</div>
       </div>
@@ -3170,7 +3170,7 @@ window.addEventListener('load', initFB);
 <link rel="stylesheet" href="student-cinema.css?v=20261224">
 <script src="course-posters.js?v=20270104"></script>
 <script src="student-inquiries.js?v=20261229"></script>
-<script src="student-cinema.js?v=20261224b"></script>
+<script src="student-cinema.js?v=20261224c"></script>
 <link rel="stylesheet" href="lecturer-grading.css?v=20261011">
 <script src="lecturer-grading.js?v=20261011"></script>
 <script src="faculty-evaluation.js?v=20261021-public-copy"></script>
@@ -3184,6 +3184,7 @@ window.addEventListener('load', initFB);
 <script src="lecturer-survey-ui.js?v=20261008-student-survey"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-groups">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
+<script src="graduates.js?v=20261224"></script>
 <script src="graduation-project-ui.js?v=20261224-first-meeting"></script>
 <link rel="stylesheet" href="ethraa.css?v=20261224">
 <script src="ethraa-model.js?v=20261223"></script>

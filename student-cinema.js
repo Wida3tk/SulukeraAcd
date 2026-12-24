@@ -89,6 +89,7 @@
   function homeHero(list,next){
     const student=currentUser.data,welcome=getStudentWelcomeMessage(student);
     if(joined()&&!next.length&&!list.some(x=>x.stage==='now'))return hero(null,'مبارك التخرج','استعد لاختبار الرخصة',button('دخول إثراء',"SulukeraCinema.go('ethraa')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
+    if(isGraduationProjectStageStudent(student)&&typeof graduationNoticeData!=='undefined'&&graduationCompleted(graduationNoticeData))return hero(null,'أتممت برنامجك في سلوكيرا','مبارك التخرج',button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-main')+button('سجل مشروع التخرج',"SulukeraCinema.go('graduation-project')"));
     if(isGraduationProjectStageStudent(student))return hero(null,'أهلًا بك في المرحلة الأخيرة','مشروع التخرج',button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
     const first=next[0];
     if(first){const x=first.course;return hero(x,first.live?'مباشر الآن':`${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00')}`,esc(first.name),joinButton(first)+(x?button('محاضرات المقرر',`SulukeraCinema.course(${arg(x.key)})`,first.link?'':'is-main'):button('جدولي',"SulukeraCinema.go('schedule')")));}
