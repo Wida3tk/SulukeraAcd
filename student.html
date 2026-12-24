@@ -1007,11 +1007,15 @@ function showStudentView(){
 function isGraduationProjectStageStudent(student=currentUser?.data){
   return SulukeraAcademicPolicy.projectStage(student,dbData.semesters||{},dbData.subjects||{},dbData.packages||{});
 }
+// Between terms the home wishes a good break; the back-to-study welcome returns on the first day of study.
+const TERM_BREAK_END='2027-01-03T00:00:00+03:00';
 function getStudentWelcomeMessage(student){
   return isGraduationProjectStageStudent(student)
     ? {title:'وصلتم إلى مرحلة تتويج رحلتكم 🎓',body:'أهلًا بكم في مرحلة مشروع التخرج. حان الوقت لتحويل ما تعلمتموه إلى مشروع يعكس معرفتكم ومهاراتكم المهنية. نرافقكم في هذه الخطوة، ونتطلع إلى أفكاركم وإنجازاتكم.'}
     : typeof SulukeraCohortPlan!=='undefined'&&SulukeraCohortPlan.isNewTrainee()
     ? {title:'أهلًا بك في سلوكيرا',body:'سعداء بانضمامك. تجد كل مقررات برنامجك في «مقرراتي»، ويفتح كل فصل تلقائيًا في موعده.'}
+    : Date.now()<Date.parse(TERM_BREAK_END)
+    ? {title:'إجازة سعيدة',body:'شكرًا على اجتهادكم في الفصل الماضي. مقرراتكم ودرجاتكم متاحة لكم هنا طوال الإجازة.'}
     : {title:'أهلًا بكم وعودًا حميدًا 🌿',body:'سعداء بعودتكم إلى سلوكيرا وبداية فصل جديد معكم. نكمل معًا رحلة التعلّم والإنجاز، ونتمنى لكم فصلًا مليئًا بالتقدم والتوفيق.'};
 }
 function renderStudentHomeTab(){
@@ -3212,7 +3216,7 @@ window.addEventListener('load', initFB);
 <link rel="stylesheet" href="home-date-note.css?v=20261224">
 <script src="home-date-note.js?v=20261224"></script>
 <script src="graduation-december-note.js?v=20261224-note"></script>
-<script src="january-term-notice.js?v=20261224-note"></script>
+<script src="january-term-notice.js?v=20261224-break"></script>
 <link rel="stylesheet" href="lecturer-portal.css?v=20270105">
 <script src="lecturer-portal.js?v=20261229"></script>
 <script src="professional-lecturer.js?v=20270105"></script>
