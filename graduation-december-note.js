@@ -16,6 +16,6 @@ function renderGraduationMeetingBanner(){
   }
   const meeting=graduationMeetingForBanner();
   if(!meeting||typeof activeSecureAttempt!=='undefined'&&activeSecureAttempt)return;
-  host.insertAdjacentHTML('afterbegin',`<aside data-graduation-december-note role="note" style="margin:0 0 20px;padding:22px 26px;border:2px solid #e4a400;border-right:7px solid #d98c00;border-radius:18px;background:#fff3c4;color:#533700;box-shadow:0 5px 18px rgba(153,100,0,.13);line-height:1.9"><strong style="font-size:18px">مشروع التخرج: موعد اللقاء الأول</strong><div style="margin-top:10px"><strong style="display:inline-block;padding:7px 18px;border-radius:12px;background:#713f12;color:#fff;font-size:22px">${escapeHtml(gpWeekday(meeting.at))} ${escapeHtml(gpDate(meeting.at))}، الساعة ${escapeHtml(gpTime(meeting.at))}</strong></div><div style="margin-top:8px;font-size:14px">بتوقيت السعودية، عبر Zoom. ${meeting.link?'رابط الدخول':'سيظهر رابط الدخول'} في صفحة «مشروع التخرج».</div></aside>`);
+  host.insertAdjacentHTML('afterbegin',homeDateNote({name:'graduation-december-note',at:meeting.at,title:`اللقاء الأول لمشروع التخرج: ${gpWeekday(meeting.at)} ${gpDate(meeting.at)}، الساعة ${gpTime(meeting.at)}`,text:`بتوقيت السعودية، عبر Zoom. ${meeting.link?'رابط الدخول':'سيظهر رابط الدخول'} في صفحة «مشروع التخرج».`}));
 }
 if(typeof renderStudentHomeTab==='function'){const previous=renderStudentHomeTab;renderStudentHomeTab=function(...args){const result=previous.apply(this,args);renderGraduationMeetingBanner();return result;};}

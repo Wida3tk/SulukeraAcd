@@ -10,7 +10,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
    window.project=meetings=>({available:true,project:{id:'p',topics:[],generalMeetings:meetings},group:null,attendance:[]});
    window.fixture=window.project([{at:'2026-12-28T18:00:00+03:00',link:'https://zoom.us/j/1'}]);window.secureExamRequest=async()=>window.fixture;
   });
-  await page.addScriptTag({path:'graduation-project-ui.js'});await page.addScriptTag({path:'graduation-december-note.js'});
+  await page.addScriptTag({path:'graduation-project-ui.js'});await page.addScriptTag({path:'home-date-note.js'});await page.addScriptTag({path:'graduation-december-note.js'});
   const banner=page.locator('[data-graduation-december-note]'),home=async meetings=>page.evaluate(async m=>{gpCloseMeetingNotice(true);if(m)window.fixture=window.project(m);renderStudentHomeTab();await loadGraduationMeetingNotice();},meetings);
   await home();assert.equal(await banner.count(),1);
   assert.match(await banner.innerText(),/الاثنين 28 ديسمبر، الساعة 6:00 م/);
