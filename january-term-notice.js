@@ -6,6 +6,6 @@ function renderJanuary2027TermNotice(){
  host.querySelector('[data-january-term-notice]')?.remove();
  if(typeof currentUser==='undefined'||currentUser?.role!=='student'||typeof activeSecureAttempt!=='undefined'&&activeSecureAttempt)return;
  if(Date.now()>=Date.parse(JANUARY_TERM_NOTICE_END)||typeof isGraduationProjectStageStudent==='function'&&isGraduationProjectStageStudent())return;
- host.insertAdjacentHTML('afterbegin',homeDateNote({name:'january-term-notice',at:'2027-01-03T12:00:00+03:00',title:'نلتقي يوم الأحد، 3 يناير',text:'نكمل معًا مقرراتك المتبقية في الفصل الجديد. نتمنى لك إجازة سعيدة.'}));
+ host.insertAdjacentHTML('afterbegin',homeDateNote({name:'january-term-notice',at:'2027-01-03T12:00:00+03:00',title:'نلتقي يوم الأحد، 3 يناير',text:'نكمل معًا مقرراتك المتبقية في الفصل الجديد.'}));
 }
 if(typeof renderStudentHomeTab==='function'){const beforeJanuaryNotice=renderStudentHomeTab;renderStudentHomeTab=function(...args){const result=beforeJanuaryNotice.apply(this,args);renderJanuary2027TermNotice();return result;};}
