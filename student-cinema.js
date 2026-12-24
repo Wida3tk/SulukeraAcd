@@ -260,6 +260,31 @@
     host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${(professional?[currentUser.data.id,currentUser.data.program||'إدارة السلوك التنظيمي']:[currentUser.data.id,currentUser.data.batch,currentUser.data.planType]).filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${professional?'':line('achievement','إنجازي')}${!professional&&root.SulukeraInquiries?line('inquiries','استفساراتي','SulukeraInquiries.all()'):''}${rest.map(i=>line(i.id,esc(text(i.label)))).join('')}</div><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
   }
 
+  /* ---------- appearance: night (default), day, or the device's own setting ---------- */
+  const THEMES=[['night','ليلي','<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>'],['day','نهاري','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>'],['auto','حسب الجهاز','<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6"/>']];
+  const deviceDay=root.matchMedia?.('(prefers-color-scheme: light)');
+  let themeMemory='night';
+  function themeChoice(){try{themeMemory=localStorage.getItem('sulukera-theme')||themeMemory;}catch{}return THEMES.some(t=>t[0]===themeMemory)?themeMemory:'night';}
+  function paint(){
+    const choice=themeChoice(),day=active&&(choice==='day'||choice==='auto'&&!!deviceDay?.matches);
+    if(day)document.documentElement.dataset.theme='day';else delete document.documentElement.dataset.theme;
+    const box=document.getElementById('cinTheme');if(!box)return;
+    box.querySelector('summary').innerHTML=icon(THEMES[day?1:0][2]);
+    box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===choice)));
+  }
+  function theme(choice){themeMemory=choice;try{localStorage.setItem('sulukera-theme',choice);}catch{}paint();const box=document.getElementById('cinTheme');if(box){box.open=false;box.querySelector('summary').focus();}}
+  function themeMenu(){
+    if(!document.getElementById('cinTheme')){
+      const box=document.createElement('details');box.id='cinTheme';box.className='cin-theme';
+      box.innerHTML=`<summary aria-label="المظهر" title="المظهر"></summary><div role="group" aria-label="المظهر">${THEMES.map(([id,label,path])=>`<button type="button" data-theme="${id}" onclick="SulukeraCinema.theme('${id}')">${icon(path)}${label}</button>`).join('')}</div>`;
+      document.querySelector('#appScreen .topbar .topbar-user').append(box);
+    }
+    paint();
+  }
+  deviceDay?.addEventListener?.('change',paint);
+  document.addEventListener('click',event=>{const box=document.getElementById('cinTheme');if(box?.open&&!box.contains(event.target))box.open=false;});
+  document.addEventListener('keydown',event=>{const box=document.getElementById('cinTheme');if(event.key==='Escape'&&box?.open){box.open=false;box.querySelector('summary').focus();}});
+
   /* ---------- navigation ---------- */
   function nav(){
     let el=document.getElementById('cinNav');
@@ -293,9 +318,9 @@
     const lesson=cw?.lessons.find(l=>l.id===id),href=url(lesson?.recording_url);if(!href)return;
     if(cwUsesRecordingWatch(lesson)||new URL(href).hostname==='drive.google.com')void cwOpenRecording(id);else root.open(href,'_blank','noopener');
   }
-  function enable(list){items=list;active=true;professional=list[0]?.id==='professional';tower=null;openCourse=null;openWeek=0;if(cwUser!==currentUser){cw=null;cwUser=null;}document.body.classList.add('cinema');nav();mark(list[0].id);}
+  function enable(list){items=list;active=true;professional=list[0]?.id==='professional';tower=null;openCourse=null;openWeek=0;if(cwUser!==currentUser){cw=null;cwUser=null;}document.body.classList.add('cinema');nav();themeMenu();mark(list[0].id);}
   function join(item){if(!active||professional||items.some(i=>i.id===item.id))return;items=[...items,item];nav();mark(tab);if(currentAppTab==='home')home();}
-  function disable(){if(!active)return;active=false;cw=null;cwUser=null;items=[];document.body.classList.remove('cinema');delete document.body.dataset.cin;document.getElementById('cinNav')?.remove();}
+  function disable(){if(!active)return;active=false;cw=null;cwUser=null;items=[];document.body.classList.remove('cinema');delete document.body.dataset.cin;document.getElementById('cinNav')?.remove();document.getElementById('cinTheme')?.remove();paint();}
   const ready=()=>active&&typeof currentUser!=='undefined'&&currentUser?.role==='student';
 
   /* ---------- hooks: every one falls back to the previous interface ---------- */
@@ -325,5 +350,5 @@
   for(const name of ['cwSolve','cwReflection','cwViewAnswers'])hook(name,before=>Promise.resolve(before()).then(()=>{if(!host().querySelector('.cin-page,.cin-rest'))root.scrollTo(0,0);}));
   // Pieces reused by the professional programme pages (professional-cinema.js).
   const kit={P,hook,host,esc,arg,url,icon,chevron,button,link,section,row,relative,iso,clean,fmt,count,isProfessional:()=>professional};
-  root.SulukeraCinema={kit,join,go,course,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
+  root.SulukeraCinema={kit,join,theme,go,course,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
 })(window);
