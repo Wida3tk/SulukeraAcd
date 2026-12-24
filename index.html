@@ -473,7 +473,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
               <option value="">كل التصنيفات</option><option value="ABA">طلاب ABA فقط</option><option value="QBA">QBA</option><option value="QASP-S">QASP-S</option><option value="PROFESSIONAL">البرنامج المهني</option>
             </select>
             <button class="btn btn-sm" onclick="clearStudentFilters()">مسح الفلاتر</button>
-            <select id="studentStatusFilter" aria-label="حالة حساب الطالب" onchange="filterStudents()"><option value="active">النشطون</option><option value="inactive">كل الحسابات غير النشطة</option><option value="suspended">الموقوفون</option><option value="frozen">المجمّدون</option><option value="withdrawn">المنسحبون</option><option value="all">جميع الحالات</option></select>
+            <select id="studentStatusFilter" aria-label="حالة حساب الطالب" onchange="filterStudents()"><option value="active">النشطون</option><option value="graduated">المتخرجون</option><option value="inactive">كل الحسابات غير النشطة</option><option value="suspended">الموقوفون</option><option value="frozen">المجمّدون</option><option value="withdrawn">المنسحبون</option><option value="all">جميع الحالات</option></select>
             <button class="btn btn-sm" onclick="exportStudentsExcel()">📊 تصدير Excel</button>
           </div>
           <div id="studentsCount" style="font-size:11px;color:var(--text-muted);margin-bottom:8px;"></div>
@@ -3568,6 +3568,7 @@ function renderStudentsTable() {
   populateProgramFilterDropdown();
   populateBatchFilterDropdown();
   filterStudents();
+  void loadGraduates();
 }
 
 function getFilteredAdvisorRows(){
@@ -8247,7 +8248,7 @@ function filterStudents(){
   const planFilter = document.getElementById('studentPlanFilter')?.value||'';
   
   let filtered = students.map((st,idx)=>({...st,idx}));
-  filtered=filtered.filter(st=>SulukeraStudentAccount.matches(st,document.getElementById('studentStatusFilter')?.value||'active'));
+  filtered=filtered.filter(st=>{const status=document.getElementById('studentStatusFilter')?.value||'active';return status==='graduated'?isGraduateStudent(st):SulukeraStudentAccount.matches(st,status);});
   if(query){
     filtered = filtered.filter(st=>
       getStudentFullName(st).toLowerCase().includes(query) ||
@@ -8318,7 +8319,7 @@ function renderStudentsTableFiltered(filtered){
       <td><span class="badge badge-student">${st.batch||'—'}</span></td>
       <td><span class="badge ${classification==='QBA'?'badge-admin':classification==='QASP-S'?'badge-info':classification==='PROFESSIONAL'?'badge-pass':'badge-warn'}">${escapeHtml(classificationLabel)}</span></td>
       <td>${withdrawn?'—':avg>0?avg+'/100':'—'}</td>
-      <td>${studentAccountBadge(st)}${!withdrawn?` <span class="badge ${hasFail?'badge-warn':'badge-pass'}">${hasFail?'تعثر':'جيد'}</span>${hasOverdue?'<span class="badge badge-fail">متأخر ماليًا</span>':''}`:''}</td>
+      <td>${studentAccountBadge(st)}${graduateBadge(st)}${!withdrawn?` <span class="badge ${hasFail?'badge-warn':'badge-pass'}">${hasFail?'تعثر':'جيد'}</span>${hasOverdue?'<span class="badge badge-fail">متأخر ماليًا</span>':''}`:''}</td>
       <td style="display:flex;gap:4px;">
         <button class="btn btn-sm btn-primary" onclick="openStudentProfile(${stdIdx})">👁️</button>
         ${canManageAcademicAdmin()?`<button class="btn btn-success btn-sm" onclick="openStudentGradesPanel(${stdIdx})" title="تعديل الدرجات">📊</button>`:''}
@@ -8910,6 +8911,7 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
+<script src="graduates.js?v=20261224"></script>
 <script src="graduation-project-ui.js?v=20261224-first-meeting"></script>
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-workspace">
 <script src="graduation-project-admin.js?v=20261021-workspace"></script>
