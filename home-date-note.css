@@ -1,0 +1,9 @@
+/* A dated announcement on the trainee home: calendar leaf, then what happens and where. */
+.home-note{--hn-bg:#fff;--hn-line:#d0dcf8;--hn-text:#001442;--hn-soft:#4a5580;--hn-leaf:#eef3ff;--hn-head:#0D40FC;--hn-on:#fff;display:flex;align-items:center;gap:20px;margin:0 0 20px;padding:18px 20px;border:1px solid var(--hn-line);border-radius:16px;background:var(--hn-bg);color:var(--hn-text);text-align:right}
+.home-note-leaf{flex:none;width:84px;border-radius:12px;overflow:hidden;background:var(--hn-leaf);text-align:center}
+.home-note-leaf b{display:block;padding:5px 4px;background:var(--hn-head);color:var(--hn-on);font-size:14px;font-weight:600;line-height:1.5}
+.home-note-leaf i{display:block;padding:7px 4px 9px;font-style:normal;font-size:36px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.home-note-text{min-width:0}
+.home-note-text strong{display:block;font-size:20px;font-weight:700;line-height:1.6}
+.home-note-text p{margin:4px 0 0;color:var(--hn-soft);font-size:15px;line-height:1.8}
+@media(max-width:480px){.home-note{gap:14px;padding:16px 14px}.home-note-leaf{width:70px}.home-note-leaf i{font-size:30px}.home-note-text strong{font-size:18px}}

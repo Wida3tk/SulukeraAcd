@@ -19,7 +19,7 @@ const html=fs.readFileSync('index.html','utf8');
   await page.evaluate(()=>{window.currentUser={role:'student'};window.currentAppTab='home';window.escapeHtml=v=>String(v??'');window.toast=()=>{};window.isGraduationProjectStageStudent=()=>true;window.getAppTabButtonById=()=>null;window.switchAppTab=()=>{};
    window.renderStudentHomeTab=()=>{document.getElementById('mainContent').innerHTML='<div data-stage-welcome><div data-welcome-title>وصلتم</div><div data-welcome-body>ابدؤوا</div><button data-open-project>الانتقال</button></div>';};
    window.fixture=status=>({available:true,project:{id:'p',status,topics:['x'],generalMeetings:[{at:'2099-01-05T18:00:00+03:00'}]},group:{id:'g',isLeader:true,topic:'x',memberProfiles:[],submissions:[],requests:[]},attendance:[]});});
-  for(const path of ['graduates.js','graduation-project-ui.js','graduation-december-note.js'])await page.addScriptTag({path});
+  for(const path of ['graduates.js','graduation-project-ui.js','home-date-note.js','graduation-december-note.js'])await page.addScriptTag({path});
   const home=status=>page.evaluate(async s=>{gpCloseMeetingNotice(true);window.secureExamRequest=async()=>fixture(s);window.currentAppTab='home';renderStudentHomeTab();await loadGraduationMeetingNotice();return document.getElementById('mainContent').innerText;},status);
   const done=await home('completed');assert.match(done,/مبارك التخرج/);assert.doesNotMatch(done,/ابدؤوا|اللقاء الأول/);assert.equal(await page.locator('dialog').count(),0);
   await page.evaluate(()=>{window.currentAppTab='graduation-project';graduationStudentTab='submission';return renderStudentGraduationProject();});
