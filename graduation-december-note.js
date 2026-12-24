@@ -1,3 +1,15 @@
-function graduationDecemberNoticeEligible(user){return user?.role==='student'&&['Q1-26','Q2-26'].includes(String(user.data?.batch||'').trim().toUpperCase())&&user.data?.planType!=='PROFESSIONAL';}
-function renderGraduationDecemberNotice(){const host=document.getElementById('mainContent');if(!host)return;host.querySelector('[data-graduation-december-note]')?.remove();if(!graduationDecemberNoticeEligible(typeof currentUser==='undefined'?null:currentUser)||typeof activeSecureAttempt!=='undefined'&&activeSecureAttempt)return;host.insertAdjacentHTML('afterbegin','<aside data-graduation-december-note role="note" style="margin:0 0 20px;padding:22px 26px;border:2px solid #e4a400;border-right:7px solid #d98c00;border-radius:18px;background:#fff3c4;color:#533700;box-shadow:0 5px 18px rgba(153,100,0,.13);line-height:1.9"><strong style="font-size:18px">🎓 موعد بدء مشروع التخرج</strong><div style="margin-top:5px">بعد انتهاء اختباراتكم، سيبدأ مشروع التخرج <strong>مع الأستاذ مصعب</strong>.</div><strong style="display:inline-block;margin-top:10px;padding:7px 18px;border-radius:12px;background:#713f12;color:#fff;font-size:25px">27 ديسمبر 2026</strong><div style="margin-top:8px;font-size:13px">ستظهر مساحة مشروع التخرج تلقائيًا بعد انتهاء الفصل والاختبارات.</div></aside>');}
-if(typeof renderStudentHomeTab==='function'){const previous=renderStudentHomeTab;renderStudentHomeTab=function(...args){const result=previous.apply(this,args);renderGraduationDecemberNotice();return result;};}
+// Home banner for the first graduation-project meeting. It reads the meeting saved in the project itself,
+// so only trainees of a project see it, and it goes away by itself when the meeting ends.
+function graduationMeetingForBanner(){
+  if(typeof currentUser==='undefined'||currentUser?.role!=='student'||typeof graduationNoticeData==='undefined')return null;
+  const meeting=graduationNoticeData?.project?.generalMeetings?.[0];
+  return meeting?.at&&Date.now()<Date.parse(gpMeetingEnd(meeting))?meeting:null;
+}
+function renderGraduationMeetingBanner(){
+  const host=document.getElementById('mainContent');if(!host)return;
+  host.querySelector('[data-graduation-december-note]')?.remove();
+  const meeting=graduationMeetingForBanner();
+  if(!meeting||typeof activeSecureAttempt!=='undefined'&&activeSecureAttempt)return;
+  host.insertAdjacentHTML('afterbegin',`<aside data-graduation-december-note role="note" style="margin:0 0 20px;padding:22px 26px;border:2px solid #e4a400;border-right:7px solid #d98c00;border-radius:18px;background:#fff3c4;color:#533700;box-shadow:0 5px 18px rgba(153,100,0,.13);line-height:1.9"><strong style="font-size:18px">مشروع التخرج: موعد اللقاء الأول</strong><div style="margin-top:10px"><strong style="display:inline-block;padding:7px 18px;border-radius:12px;background:#713f12;color:#fff;font-size:22px">${escapeHtml(gpWeekday(meeting.at))} ${escapeHtml(gpDate(meeting.at))}، الساعة ${escapeHtml(gpTime(meeting.at))}</strong></div><div style="margin-top:8px;font-size:14px">بتوقيت السعودية، عبر Zoom. ${meeting.link?'رابط الدخول':'سيظهر رابط الدخول'} في صفحة «مشروع التخرج».</div></aside>`);
+}
+if(typeof renderStudentHomeTab==='function'){const previous=renderStudentHomeTab;renderStudentHomeTab=function(...args){const result=previous.apply(this,args);renderGraduationMeetingBanner();return result;};}
