@@ -10,6 +10,7 @@ import {processProductivityAudit} from './productivity-audit.js';
 import {finalizeAutomaticCoursework} from './coursework-auto-grades.js';
 import { readGraduationDirectory } from "./graduation-directory.js";
 import { handleRevenue } from "./revenue.js";
+import { handleMonthlyReport } from './monthly-report.js';
 import {handleZoomDrivePilot} from './zoom-drive-pilot.js';
 import {handleAcademicRecordingMedia} from './academic-recording-media.js';
 import {runAttendanceSync,attendanceSchema,approveAttendanceAlias,attendanceEligibleStudents,savedAttendanceNames} from './zoom-attendance-sync.js';
@@ -1174,6 +1175,8 @@ export default {
       if(academicMedia)return academicMedia;
       const media = await handleProfessionalRecordingMedia(request,env,path,{corsHeaders});
       if(media)return media;
+      const monthly=await handleMonthlyReport(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env))});
+      if(monthly)return monthly;
       const auth = await authenticate(request);
       if(path==='/admin/whatsapp/project-students'&&request.method==='GET')return reply(request,await whatsappProjectStudents(env,auth));
       completeAudit=await beginStaffAudit(request,auth,async(key,entry)=>{
