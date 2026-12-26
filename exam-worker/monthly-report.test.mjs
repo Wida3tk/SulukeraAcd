@@ -21,6 +21,13 @@ test('lecturer hours and satisfaction use only the month',()=>{
  assert.equal(r.satisfaction.percent,80);assert.equal(r.satisfaction.responses,1);assert.equal(r.satisfaction.trend.length,12);assert.equal(r.satisfaction.trend[0].percent,null);
  assert.deepEqual(monthsBefore('2027-01',3),['2026-11','2026-12','2027-01']);
 });
+test('batches add up, and comments carry the course but not the writer',()=>{
+ const say={...JSON.parse(answers(4)),improvement:'زيادة الأمثلة التطبيقية',lecturerMessage:'شكرا'};
+ const r=monthlyReport({...data,students:{...data.students,a:{...data.students.a,batch:'Q1'}},evaluations:[{...data.evaluations[0],student_key:'sk',lecturer_name:' د. ريم ',responses_json:JSON.stringify(say)}]});
+ assert.equal(r.trainees.batches.reduce((n,b)=>n+b.total,0),r.trainees.total);assert.deepEqual(r.trainees.batches.map(b=>[b.name,b.total]),[['',3],['Q1',1]]);
+ assert.equal(r.satisfaction.courses[0].lecturerName,'د. ريم');
+ assert.deepEqual(r.satisfaction.comments,[{kind:'improve',text:'زيادة الأمثلة التطبيقية',course:'مقرر',batch:'Q1'}]);
+});
 test('the report stays closed without its key and names no trainee',async()=>{
  const deps={firebaseAdminRead:async key=>({students:{a:{...data.students.a,name:'اسم متدرب'}},users:data.users,lecturerProductivity:data.productivity})[key]};
  const call=(env,headers={},query='?month=2026-11')=>handleMonthlyReport(new Request('https://x.test/reports/monthly'+query,{headers}),{DB:{prepare:()=>({all:async()=>({results:[]})})},...env},'/reports/monthly',deps);

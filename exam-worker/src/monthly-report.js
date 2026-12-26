@@ -17,7 +17,7 @@ export function programGroup(student){
 }
 function trainees(students,graduates,month,months){
  const end=month+'-31',done=new Map(graduates.filter(g=>day(g.at)<=end).map(g=>[g.key,day(g.at).slice(0,7)]));
- const count=()=>({total:0,active:0,graduated:0,frozen:0,suspended:0,withdrawn:0}),totals=count(),byGroup=new Map(groups.map(([id,name])=>[id,{name,...count()}]));
+ const count=()=>({total:0,active:0,graduated:0,frozen:0,suspended:0,withdrawn:0}),totals=count(),byGroup=new Map(groups.map(([id,name])=>[id,{name,...count()}])),byBatch=new Map();
  const trend=new Map(months.map(m=>[m,{month:m,registered:0,withdrawn:0,graduated:0}])),bump=(m,k)=>{if(trend.has(m))trend.get(m)[k]++;};
  let undated=0;
  for(const [key,s] of students){
@@ -26,9 +26,10 @@ function trainees(students,graduates,month,months){
   if(status==='withdrawn'){if(left>end)status='active';else bump(left.slice(0,7),'withdrawn');}
   if(status==='active'&&done.has(key)){status='graduated';bump(done.get(key),'graduated');}
   bump(joined.slice(0,7),'registered');
-  for(const row of [totals,byGroup.get(programGroup(s))]){row.total++;row[status]++;}
+  const batch=String(s.batch||'').trim();if(!byBatch.has(batch))byBatch.set(batch,{name:batch,...count()});
+  for(const row of [totals,byGroup.get(programGroup(s)),byBatch.get(batch)]){row.total++;row[status]++;}
  }
- return {...totals,undated,programs:[...byGroup.values()].filter(row=>row.total),trend:[...trend.values()]};
+ return {...totals,undated,programs:[...byGroup.values()].filter(row=>row.total),batches:[...byBatch.values()].sort((a,b)=>b.total-a.total),trend:[...trend.values()]};
 }
 // Same formula as lecturerHoursRows() in lecturer-hours.js.
 function lecturers(users,productivity,month,months){
@@ -46,7 +47,9 @@ function satisfaction(evaluations,surveys,month,months){
  const campaigns=new Map();
  for(const s of surveys){if(day(s.submitted_at).slice(0,7)>month)continue;let responses;try{responses=SulukeraLecturerSurvey.validate(JSON.parse(s.responses_json));}catch{continue;}campaigns.set(s.campaign_id,[...(campaigns.get(s.campaign_id)||[]),{responses}]);}
  return {percent:rating(now),lecturer:rating(now,7,10),responses:now.length,
-  courses:[...courses.values()].map(c=>({name:c[0].subject_name,batch:c[0].batch,percent:rating(c),lecturer:rating(c,7,10),responses:c.length})).sort((a,b)=>(b.percent??-1)-(a.percent??-1)),
+  courses:[...courses.values()].map(c=>({name:c[0].subject_name,batch:c[0].batch,lecturerName:String(c[0].lecturer_name||'').trim(),percent:rating(c),lecturer:rating(c,7,10),responses:c.length})).sort((a,b)=>(b.percent??-1)-(a.percent??-1)),
+  // What trainees wrote, without who wrote it.
+  comments:now.flatMap(r=>[['improve','improvement'],['thanks','lecturerMessage'],['note','additionalNotes']].map(([kind,key])=>({kind,text:String(r.answers[key]||'').trim().slice(0,600),course:r.subject_name,batch:r.batch})).filter(c=>c.text.length>11)),
   trend:months.map(m=>{const at=rows.filter(r=>r.month===m);return {month:m,percent:rating(at),responses:at.length};}),
   lecturers:[...campaigns].sort(([a],[b])=>a.localeCompare(b)).map(([id,records])=>{const a=SulukeraLecturerSurvey.analytics(records);return {start:id.slice(9,19),end:id.slice(20,30),percent:a.overallPercent===null?null:round(a.overallPercent),responses:a.responseCount};})};
 }
@@ -70,7 +73,7 @@ export async function handleMonthlyReport(request,env,path,{firebaseAdminRead}){
   const [students,users,productivity,graduates,evaluations,surveys]=await Promise.all([firebaseAdminRead('students'),firebaseAdminRead('users'),firebaseAdminRead('lecturerProductivity'),
    // A project has no completion date of its own; its last change is the closest record.
    rows("SELECT s.student_key AS key,p.updated_at AS at FROM graduation_projects p JOIN graduation_project_students s ON s.project_id=p.id WHERE p.status='completed' AND s.eligible=1"),
-   rows('SELECT v.exam_id,e.subject_name,e.batch,v.responses_json,v.submitted_at FROM evaluations v JOIN exams e ON e.id=v.exam_id'),
+   rows('SELECT v.exam_id,e.subject_name,e.batch,s.lecturer_name,v.responses_json,v.submitted_at FROM evaluations v JOIN exams e ON e.id=v.exam_id LEFT JOIN exam_schedules_mirror s ON s.schedule_key=e.schedule_key'),
    rows('SELECT campaign_id,responses_json,submitted_at FROM lecturer_survey_responses')]);
   return answer(monthlyReport({month,students,users,productivity,graduates,evaluations,surveys}));
  }catch(error){console.error('Monthly report failed',error?.message);return answer({error:'REPORT_FAILED'},503);}
