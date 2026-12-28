@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const ctx={cwRenderCourseworkHome:()=>{},cwNotify:()=>{},console};vm.createContext(ctx);vm.runInContext(fs.readFileSync('zoom-attendance-admin.js','utf8'),ctx);
+const ctx={cwRenderCourseworkHome:()=>{},renderDashboard:()=>{},cwNotify:()=>{},console};vm.createContext(ctx);vm.runInContext(fs.readFileSync('zoom-attendance-admin.js','utf8'),ctx);
 const students=[{key:'q2',name:'آثار سامي عبدالله'},{key:'q3',name:'منى سالم عمر'}];
 assert.equal(ctx.zaSuggestedStudent('آثار سامي عبدالله',students),'q2');
 assert.equal(ctx.zaSuggestedStudent('منى عمر',students),'q3');

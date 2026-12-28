@@ -1,4 +1,5 @@
 import {transferAccount} from './zoom-drive-transfer.js';
+import {attendanceGrade,recordingAttendanceGrade,revisedAttendancePolicy} from './coursework.js';
 import '../../academic-policy.js';
 import '../../student-account-policy.js';
 import '../../productivity-ledger.js';
@@ -29,11 +30,32 @@ export function approvedAttendanceIdentity(aliases,hostScope,name,roster){
  const keys=[...new Set(aliases.filter(a=>a.zoom_name===norm(name)&&a.student_key).map(a=>a.student_key))];
  return keys.length===1&&roster.some(s=>s.key===keys[0])?keys[0]:null;
 }
+// Names Zoom gives to many people: a link approved for one lecture must never identify someone in another.
+const SHARED_NAME=/^(zoom user|iphone|ipad|android|guest|user|ضيف|مستخدم)$/;
+const reportScope=id=>'report:'+id;
+export function knownAttendanceIdentity(aliases,report,scope,name,roster){
+ const once=aliases.find(a=>a.scope_key===reportScope(report.id)&&a.zoom_name===norm(name));
+ if(once)return approvedAttendanceIdentity([once],once.scope_key,name,roster);
+ const lasting=aliases.filter(a=>!a.scope_key.startsWith('report:'));
+ // Courses move between Zoom accounts, so a name approved on another account counts when it means one student only.
+ return approvedAttendanceIdentity(lasting.filter(a=>a.host===report.host),scope,name,roster)??approvedAttendanceIdentity(lasting,null,name,roster);
+}
+// A signed-in participant keeps the same Zoom ID after changing the displayed name.
+export function linkRenamedParticipants(participants,keys){
+ const owners=new Map();participants.forEach((p,i)=>{if(p.zoom_id&&keys[i]!==null)(owners.get(p.zoom_id)||owners.set(p.zoom_id,new Set()).get(p.zoom_id)).add(keys[i]);});
+ return keys.map((key,i)=>{const owner=owners.get(participants[i].zoom_id);return key===null&&owner?.size===1?[...owner][0]:key;});
+}
+// Suggestion only: someone who left within seconds of this name joining, or the reverse, and was not present beside it.
+export function renamedStudentSuggestion(participants,keys,name){
+ const rows=participants.map((p,i)=>({name:p.name,key:keys[i],from:Date.parse(p.join_time),to:Date.parse(p.leave_time)})),mine=rows.filter(r=>r.name===name),students=rows.filter(r=>r.key&&r.name!==name),near=(a,b)=>b.from>=a.to-2000&&b.from-a.to<=30000;
+ const found=[...new Set(students.filter(s=>mine.some(m=>near(m,s)||near(s,m))).map(s=>s.key))].filter(key=>students.filter(s=>s.key===key).reduce((n,s)=>n+mine.reduce((k,m)=>k+Math.max(0,Math.min(m.to,s.to)-Math.max(m.from,s.from)),0),0)<=60000);
+ return found.length===1?found[0]:null;
+}
 export function savedAttendanceNames(report,aliases,root,lessons){
- const result=JSON.parse(report.result_json||'{}'),hostAliases=aliases.filter(a=>a.host===report.host);
+ const result=JSON.parse(report.result_json||'{}');
  return (result.unmatched||[]).filter(p=>(result.targets||[]).some(scope=>{
   const roster=attendanceEligibleStudents(scope,root,lessons),aliasScope=scope.includes('/')?scope.split('_unit_')[0]:lessons.find(l=>l.id===scope)?.subject_key;
-  const known=approvedAttendanceIdentity(hostAliases,aliasScope,p.name,roster);
+  const known=knownAttendanceIdentity(aliases,report,aliasScope,p.name,roster);
   return known!==null;
  })).map(p=>p.name);
 }
@@ -50,7 +72,7 @@ export async function discoverAttendance(env,host){
   const instance=zoomUuidPath(m.uuid),details=await api(token,'report/meetings/'+instance),rows=[];let pageToken='',total=null;
   for(let page=0;page<8;page++){const q=new URLSearchParams({page_size:'300'});if(pageToken)q.set('next_page_token',pageToken);const d=await api(token,'report/meetings/'+instance+'/participants?'+q);rows.push(...d.participants||[]);total=d.total_records??total;pageToken=d.next_page_token||'';if(!pageToken)break;}if(pageToken||total!==null&&rows.length!==Number(total))fail('INCOMPLETE_PARTICIPANT_REPORT');
   const start=Date.parse(details.start_time),finish=Date.parse(details.end_time);if(!Number.isFinite(start)||!Number.isFinite(finish)||finish<=start||finish-start>86400000||String(details.id)!==String(m.id))fail('INVALID_REPORT_PERIOD');
-  const participants=rows.map(p=>({name:p.name||'',email:p.user_email||'',join_time:p.join_time||'',leave_time:p.leave_time||''}));
+  const participants=rows.map(p=>({name:p.name||'',email:p.user_email||'',zoom_id:p.id||'',join_time:p.join_time||'',leave_time:p.leave_time||''}));
   await env.DB.prepare('INSERT OR IGNORE INTO zoom_attendance_reports(id,host,uuid,meeting_id,topic,starts_at,ends_at,participants_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,host,m.uuid,String(m.id),m.topic||'',new Date(start).toISOString(),new Date(finish).toISOString(),JSON.stringify(participants),new Date().toISOString()).run();stored++;break;
  }return {host,stored};
 }
@@ -62,34 +84,53 @@ export function attendanceTargets(report,lessons,subjects,program){
 }
 async function productivity(env,ctx,lecturer,report,source){if(!lecturer)return 'unassigned';const meeting={start:report.starts_at,end:report.ends_at,source:'zoom_meeting_summary'},item=SulukeraProductivity.meetingRecord(lecturer,meeting,{...source,sourceHash:'zoom-api-'+report.id,approvedBy:ACTOR,approvedAt:new Date().toISOString()}),base=item.path.slice(0,item.path.lastIndexOf('/')),records=await read(env,ctx,base)||{};
  const prior=Object.values(records).some(r=>Math.abs(Date.parse(r.startsAt)-Date.parse(report.starts_at))<120000&&Math.abs(Date.parse(r.endsAt)-Date.parse(report.ends_at))<120000);if(prior)return 'already_recorded';const response=await fb(env,ctx,item.path,{headers:{'X-Firebase-ETag':'true'}}),current=await response.json();if(current)return 'already_recorded';const saved=await fb(env,ctx,item.path,{method:'PUT',headers:{'If-Match':response.headers.get('ETag')},body:JSON.stringify(item.record)});return saved.status===412?'already_recorded':'recorded';}
+const SYNC_ATTENDANCE_ONLY="UPDATE coursework_sync SET error='attendance-policy-20261011:automatic-zoom' WHERE lesson_id=? AND student_key=? AND state='pending'";
+// Raises the grade only while it still equals the one our earlier percentage produced; any other value was a person's decision.
+async function raiseAttendanceGrade(env,ctx,lesson,studentKey,existing,percent){
+ const max=(await env.DB.prepare('SELECT attendance_max FROM lesson_assessment WHERE lesson_id=?').bind(lesson.id).first())?.attendance_max;if(!max)return true;
+ const revised=revisedAttendancePolicy(lesson,max),before=existing.approved_by===ACTOR?attendanceGrade(existing.percent,max,revised):recordingAttendanceGrade(existing.percent,max),after=attendanceGrade(percent,max,revised),field=`w${lesson.week}_attend`;
+ if(before===null||!(after>before))return true;
+ const path='grades/'+`grade_${studentKey}_${lesson.subject_key}`.replace(/[.#$\[\]]/g,'_'),response=await fb(env,ctx,path,{headers:{'X-Firebase-ETag':'true'}}),grade=await response.json();
+ if(!grade||grade[field+'Entered']!==true||Number(grade[field])!==before)return true;
+ return (await fb(env,ctx,path,{method:'PUT',headers:{'If-Match':response.headers.get('ETag')},body:JSON.stringify({...grade,[field]:after,...after===max&&{[field+'Note']:''},updatedAt:new Date().toISOString(),updatedBy:ACTOR,updatedRole:'coursework'})})).status!==412;
+}
 export async function applyAttendanceReport(env,ctx,report,dryRun=false){
  const [students,subjects,enrollments,packages,grades,program,proEnrollments,proProgress]=await Promise.all(['students','subjects','enrollments','packages','grades','professionalPrograms/'+PROGRAM,'professionalEnrollments','professionalProgress'].map(p=>read(env,ctx,p)));
- const lessons=(await env.DB.prepare('SELECT * FROM course_lessons').all()).results,targets=attendanceTargets(report,lessons,subjects||{},program),result={applied:0,protected:0,unmatched:[],targets:[],productivity:[]};
+ const lessons=(await env.DB.prepare('SELECT * FROM course_lessons').all()).results,targets=attendanceTargets(report,lessons,subjects||{},program),result={applied:0,raised:0,protected:0,unmatched:[],targets:[],productivity:[]};
  const mapped=await env.DB.prepare('SELECT lesson_ids FROM zoom_drive_transfers WHERE meeting_uuid=?').bind(report.uuid).first();if(mapped){const ids=JSON.parse(mapped.lesson_ids);targets.academic=lessons.filter(l=>ids.includes(l.id)&&l.status==='published');targets.professional=[];targets.ambiguous=false;}
  if(targets.ambiguous||!targets.academic.length&&!targets.professional.length)return {...result,state:'review',reason:targets.ambiguous?'AMBIGUOUS_MEETING_TARGET':'NO_EXACT_LECTURE_MATCH'};
- const participants=JSON.parse(report.participants_json),start=Date.parse(report.starts_at),end=Date.parse(report.ends_at),duration=(end-start)/60000,aliases=(await env.DB.prepare('SELECT * FROM zoom_attendance_aliases WHERE host=?').bind(report.host).all()).results,matchedAll=new Set();
+ const participants=JSON.parse(report.participants_json),start=Date.parse(report.starts_at),end=Date.parse(report.ends_at),duration=(end-start)/60000,aliases=(await env.DB.prepare('SELECT * FROM zoom_attendance_aliases').all()).results,matchedAll=new Set();
  const academicRoster=Object.entries(students||{}).filter(([key,s])=>SulukeraStudentAccount.isActive(s)&&targets.academic.some(t=>Object.values(enrollments||{}).some(e=>e.studentKey===key&&e.subjectKey===t.subject_key)&&SulukeraAcademicPolicy.subjectAllowed(s,subjects?.[t.subject_key],packages||{}))).map(([key,s])=>({...s,key}));
  for(const target of [...targets.academic,...targets.professional]){
   const professional=!!target.unitId,eligible=Object.entries(students||{}).filter(([key,s])=>SulukeraStudentAccount.isActive(s)&&(professional?proEnrollments?.[key]?.[PROGRAM]?.status==='active'&&SulukeraStudentAccount.isActive(proEnrollments[key][PROGRAM])&&(proEnrollments[key][PROGRAM].selectedTracks?.[target.track]??target.track==='track_1'):Object.values(enrollments||{}).some(e=>e.studentKey===key&&e.subjectKey===target.subject_key)&&SulukeraAcademicPolicy.subjectAllowed(s,subjects?.[target.subject_key],packages||{}))).map(([key,s])=>({...s,key}));
   const scopeKey=professional?target.track:target.subject_key;
-  const grouped=new Map();for(const p of participants){if(norm(p.email)===norm(report.host)){matchedAll.add(p.name);continue;}const known=approvedAttendanceIdentity(aliases,scopeKey,p.name,professional?eligible:academicRoster);if(known===''){matchedAll.add(p.name);continue;}const key=known||matchAttendance(p,professional?eligible:academicRoster);if(!key){if(!result.unmatched.some(u=>u.name===p.name&&u.email===p.email))result.unmatched.push({name:p.name,email:p.email});continue;}matchedAll.add(p.name);if(!eligible.some(s=>s.key===key))continue;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push([p.join_time,p.leave_time]);}
+  const roster=professional?eligible:academicRoster,people=participants.filter(p=>{if(norm(p.email)!==norm(report.host))return true;matchedAll.add(p.name);return false;}),keys=linkRenamedParticipants(people,people.map(p=>knownAttendanceIdentity(aliases,report,scopeKey,p.name,roster)??matchAttendance(p,roster)));
+  const grouped=new Map();people.forEach((p,i)=>{const key=keys[i];if(key===null){if(!result.unmatched.some(u=>u.name===p.name&&u.email===p.email)){const suggested=renamedStudentSuggestion(people,keys,p.name);result.unmatched.push({name:p.name,email:p.email,...suggested&&{suggested}});}return;}matchedAll.add(p.name);if(!eligible.some(s=>s.key===key))return;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push([p.join_time,p.leave_time]);});
   result.targets.push(professional?target.unitId+'/'+target.session:target.id);const sourceHash='zoom-api-'+report.id;
   // Only positively identified attendance is automatic. No fabricated absences.
   for(const [key,intervals] of grouped){const minutes=attendanceMinutes(intervals,start,end);if(minutes<=0)continue;const percent=Math.min(100,Math.round(minutes/duration*10000)/100);
    if(professional){
-    const snapshot=proProgress?.[key]?.[PROGRAM]?.units?.[target.unitId]?.sessions?.[target.session];if(snapshot?.attendancePercent!=null){result.protected++;continue;}
+    const snapshot=proProgress?.[key]?.[PROGRAM]?.units?.[target.unitId]?.sessions?.[target.session];if(snapshot?.attendancePercent!=null&&!(snapshot.attendanceSourceHash===sourceHash&&percent>snapshot.attendancePercent)){result.protected++;continue;}
     if(result.applied>=10){result.continuation=true;break;}
     if(dryRun){result.applied++;continue;}
     const path=`professionalProgress/${key}/${PROGRAM}/units/${target.unitId}`,response=await fb(env,ctx,path,{headers:{'X-Firebase-ETag':'true'}}),unit=await response.json()||{},previous=unit.sessions?.[target.session]||{};
-    if(previous.attendancePercent!==undefined&&previous.attendancePercent!==null){result.protected++;continue;}
+    if(previous.attendancePercent!=null&&!(previous.attendanceSourceHash===sourceHash&&percent>previous.attendancePercent)){result.protected++;continue;}
     const record={...previous,attendancePercent:percent,attendanceMinutes:Math.round(minutes*100)/100,meetingDurationMinutes:duration,attendanceStatus:percent>=80?'complete':percent>=50?'partial':'incomplete',attended:percent>=80,present:percent>=50,attendanceImportedAt:new Date().toISOString(),attendanceSourceHash:sourceHash};
     const sessions={...unit.sessions,[target.session]:record},values=Object.values(sessions).filter(s=>s.attendancePercent!=null).map(s=>Number(s.attendancePercent));
     const saved=await fb(env,ctx,path,{method:'PUT',headers:{'If-Match':response.headers.get('ETag')},body:JSON.stringify({...unit,sessions,attendancePercent:Math.round(values.reduce((a,b)=>a+b,0)/5),attendanceUpdatedAt:new Date().toISOString()})});if(saved.status===412){result.continuation=true;continue;}result.applied++;
    }else{
-    const existing=await env.DB.prepare('SELECT percent FROM course_attendance WHERE lesson_id=? AND student_key=?').bind(target.id,key).first(),g=Object.values(grades||{}).filter(g=>g.studentKey===key&&g.subjectKey===target.subject_key).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))[0];
+    const existing=await env.DB.prepare('SELECT percent,source_hash,approved_by FROM course_attendance WHERE lesson_id=? AND student_key=?').bind(target.id,key).first(),g=Object.values(grades||{}).filter(g=>g.studentKey===key&&g.subjectKey===target.subject_key).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))[0];
+    // A second name linked later completes the same person's minutes; only our own automatic record may rise.
+    if(existing&&percent>existing.percent&&(existing.approved_by===ACTOR&&existing.source_hash===sourceHash||existing.approved_by==='automatic-recording-watch')){
+     if(!dryRun){
+      if(!await raiseAttendanceGrade(env,ctx,target,key,existing,percent)){result.continuation=true;continue;}
+      const at=new Date().toISOString();await env.DB.batch([env.DB.prepare('UPDATE course_attendance SET percent=?,source_hash=?,approved_by=?,approved_at=? WHERE lesson_id=? AND student_key=? AND approved_by=? AND percent<?').bind(percent,sourceHash,ACTOR,at,target.id,key,existing.approved_by,percent),env.DB.prepare(SYNC_ATTENDANCE_ONLY).bind(target.id,key)]);
+     }
+     result.raised++;continue;
+    }
     if(existing||g?.[`w${target.week}_attendEntered`]===true&&g?.[`w${target.week}_attendProvisional`]!==true){result.protected++;continue;}
     if(dryRun){result.applied++;continue;}
-    const at=new Date().toISOString();await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO attendance_meeting_imports VALUES(?,?,?,?,?,?,?)').bind(target.id,sourceHash,report.starts_at,report.ends_at,duration,ACTOR,at),env.DB.prepare('INSERT OR IGNORE INTO course_attendance VALUES(?,?,?,?,?,?)').bind(target.id,key,percent,sourceHash,ACTOR,at),env.DB.prepare("UPDATE coursework_sync SET error='attendance-policy-20261011:automatic-zoom' WHERE lesson_id=? AND student_key=? AND state='pending'").bind(target.id,key)]);result.applied++;
+    const at=new Date().toISOString();await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO attendance_meeting_imports VALUES(?,?,?,?,?,?,?)').bind(target.id,sourceHash,report.starts_at,report.ends_at,duration,ACTOR,at),env.DB.prepare('INSERT OR IGNORE INTO course_attendance VALUES(?,?,?,?,?,?)').bind(target.id,key,percent,sourceHash,ACTOR,at),env.DB.prepare(SYNC_ATTENDANCE_ONLY).bind(target.id,key)]);result.applied++;
    }
   }
   result.productivity.push(dryRun?'preview':await productivity(env,ctx,professional?target.definition.lecturerUserId:subjects?.[target.subject_key]?.lecturerUserId,report,professional?{programId:PROGRAM,unitId:target.unitId,sessionKey:target.session}:{subjectKey:target.subject_key,lessonId:target.id}));
@@ -105,7 +146,7 @@ export async function approveAttendanceAlias(env,ctx,b,actor){
   if(b.scopeKey.includes('/')){const track=b.scopeKey.split('_unit_')[0],e=await read(env,ctx,'professionalEnrollments/'+b.studentKey+'/'+PROGRAM);if(e?.status!=='active'||!SulukeraStudentAccount.isActive(e)||!(e.selectedTracks?.[track]??track==='track_1'))fail('STUDENT_NOT_ENROLLED');}
   else {const lesson=await env.DB.prepare('SELECT subject_key FROM course_lessons WHERE id=?').bind(b.scopeKey).first(),[subjects,enrollments,packages]=await Promise.all(['subjects','enrollments','packages'].map(p=>read(env,ctx,p)));if(!lesson||!Object.values(enrollments||{}).some(e=>e.studentKey===b.studentKey&&e.subjectKey===lesson.subject_key)||!SulukeraAcademicPolicy.subjectAllowed(s,subjects?.[lesson.subject_key],packages||{}))fail('STUDENT_NOT_ENROLLED');}
  }
- await env.DB.prepare('INSERT INTO zoom_attendance_aliases VALUES(?,?,?,?,?,?) ON CONFLICT(host,scope_key,zoom_name) DO UPDATE SET student_key=excluded.student_key,approved_by=excluded.approved_by,approved_at=excluded.approved_at').bind(report.host,aliasScope,norm(b.zoomName),b.ignore?'':b.studentKey,actor,new Date().toISOString()).run();
+ await env.DB.prepare('INSERT INTO zoom_attendance_aliases VALUES(?,?,?,?,?,?) ON CONFLICT(host,scope_key,zoom_name) DO UPDATE SET student_key=excluded.student_key,approved_by=excluded.approved_by,approved_at=excluded.approved_at').bind(report.host,SHARED_NAME.test(norm(b.zoomName))?reportScope(report.id):aliasScope,norm(b.zoomName),b.ignore?'':b.studentKey,actor,new Date().toISOString()).run();
  await env.DB.prepare("UPDATE zoom_attendance_reports SET state='fetched' WHERE id=?").bind(report.id).run();return {saved:true};
 }
 export async function runAttendanceSync(env,ctx,options={}){

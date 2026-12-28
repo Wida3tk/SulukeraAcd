@@ -3,7 +3,7 @@
 (function(root){
   const PROFILES={full:'إدارة كاملة',assistant:'مساعد إداري',executive:'اطلاع فقط (المدير التنفيذي)'};
   // Pages the administrative assistant can open. Edit this list to widen or narrow her access.
-  const ASSISTANT_PAGES=['dashboard','alerts','academicadvisor','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','discussionreview','professionalstudents','professionalprogress'];
+  const ASSISTANT_PAGES=['dashboard','alerts','academicadvisor','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','attendance','discussionreview','professionalstudents','professionalprogress'];
   const EXECUTIVE_PAGES=['dashboard'];
   const RESOLVED=['completed','rejected','issued'];
   const FOLLOW_UP_TYPES=['exam_postponement','postpone','leave'];

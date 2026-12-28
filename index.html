@@ -583,6 +583,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
       <div class="page" id="page-professionalprogress"><div id="professionalProgressAdminContent"><div class="card card-accent"><div class="card-title">📊 تقدم المتدربين</div><div class="alert alert-info">جاري تحميل بيانات المتابعة...</div></div></div></div>
       <div class="page" id="page-graduationprojects"><div id="graduationProjectsAdminContent"><div class="card card-accent"><div class="card-title">🎓 مشاريع التخرج</div><div class="alert alert-info">جاري تحميل المشاريع...</div></div></div></div>
       <div class="page" id="page-coursework"><div id="academicCourseworkContent"></div></div>
+      <div class="page" id="page-attendance"><div id="attendanceFollowupContent"></div></div>
       <div class="page" id="page-discussionreview"><div id="adminDiscussionContent"></div></div>
 
       <!-- BATCH-CENTRIC ACADEMIC PLANS -->
@@ -2695,6 +2696,7 @@ const navConfig = {
     {id:'cards',icon:'🪪',label:'بطاقات الطلاب'},
     {id:'users',icon:'👥',label:'المستخدمون'},
     {id:'grades',icon:'✏️',label:'إدخال الدرجات'},
+    {id:'attendance',icon:'🙋',label:'متابعة الحضور'},
     {id:'discussionreview',icon:'💬',label:'رصد المناقشات'},
     {id:'reports',icon:'📋',label:'التقارير'},
     {id:'programs',icon:'🏫',label:'البرامج والمسارات'},
@@ -2737,6 +2739,7 @@ const adminNavGroups=[
     {id:'schedule',icon:'📅',label:'الجدول الأكاديمي'},
     {id:'coursework',icon:'📝',label:'المحاضرات والواجبات'},
     {id:'exams',icon:'📝',label:'الاختبارات'},
+    {id:'attendance',icon:'🙋',label:'متابعة الحضور'},
     {id:'discussionreview',icon:'💬',label:'رصد المناقشات'},
     {id:'graduationprojects',icon:'🎓',label:'مشاريع التخرج'}
   ]},
@@ -2812,6 +2815,7 @@ const pageTitles={
   lecturerperformance:'أداء المحاضرين',
   revenue:'الإيرادات وأهداف المنتجات',
   coursework:'المحاضرات والواجبات',
+  attendance:'متابعة الحضور',
   discussionreview:'رصد المناقشات',
   performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة الطلاب',academicadvisor:'المرشد الأكاديمي',
   'student-profile':'سجل الطالب',cards:'بطاقات الطلاب',users:'المحاضرون والمستخدمون',
@@ -2883,6 +2887,7 @@ function refreshPage(p) {
   if (p==='schedule') renderScheduleAdmin();
   if (p==='exams') renderExamSchedulesAdmin();
   if (p==='coursework')renderAcademicCoursework();
+  if (p==='attendance')renderAttendanceFollowup();
   if (p==='discussionreview')renderAdminDiscussions();
   if (p==='evaluations') loadExamEvaluationAnalytics();
   if (p==='semesters') renderSemestersPage();
@@ -8848,7 +8853,9 @@ async function cleanDuplicateStudents(){
 <script src="coursework-ui.js?v=20261125-background-listening"></script>
 <link rel="stylesheet" href="admin-discussions.css?v=20261229">
 <script src="admin-discussions.js?v=20261229"></script>
-<script src="zoom-attendance-admin.js?v=20261116-recording-alerts"></script>
+<link rel="stylesheet" href="attendance-followup.css?v=20261229">
+<script src="attendance-followup.js?v=20261229"></script>
+<script src="zoom-attendance-admin.js?v=20261229"></script>
 <script src="student-status-ui.js?v=20261006-status"></script>
 <script src="performance.js?v=20261006-meetings"></script>
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
@@ -8882,9 +8889,9 @@ async function cleanDuplicateStudents(){
 <script src="lecturer-survey-model.js?v=20261008-survey"></script>
 <script src="lecturer-survey-ui.js?v=20261008-student-survey"></script>
 <script src="evaluation-dashboard.js?v=20261008-dimensions"></script>
-<script src="admin-roles.js?v=20261118-color"></script>
+<script src="admin-roles.js?v=20261229"></script>
 <script src="admin-smart.js?v=20261122-homework-alerts"></script>
-<script src="admin-shell.js?v=20261119-icons"></script>
+<script src="admin-shell.js?v=20261229"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
