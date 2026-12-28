@@ -4177,15 +4177,7 @@ function openStudentProfile(stdIdx) {
   document.getElementById('page-student-profile').classList.add('active');
   document.getElementById('pageTitle').textContent='سجل الطالب';
   document.getElementById('btnBack').style.display='flex';
-  document.getElementById('topbarActions').innerHTML=`
-    <button class="btn btn-sm" onclick="openStudentModal(${stdIdx})">✏️ تعديل</button>
-    <button class="btn btn-sm" onclick="changeStudentPassword(${stdIdx})">🔐 كلمة المرور</button>
-    <button class="btn btn-primary btn-sm" onclick="openGradeReportModal(${stdIdx})">📄 كشف الدرجات</button>`;
-  document.getElementById('topbarActions').innerHTML=`
-    ${canEditStudentRecord()?`<button class="btn btn-sm" onclick="openStudentModal(${stdIdx})">${isFinanceRole()?'💰 تحديث المالية':'✏️ تعديل'}</button>`:''}
-    ${canManageAcademicAdmin()?`<button class="btn btn-sm" onclick="changeStudentPassword(${stdIdx})">🔐 كلمة المرور</button><button class="btn btn-sm" onclick="openStudentStatusModal(${stdIdx})">حالة الحساب</button>`:''}
-    ${canManageAcademicAdmin()?`<button class="btn btn-success btn-sm" onclick="openStudentGradesPanel(${stdIdx})">📊 تعديل الدرجات</button>`:''}
-    <button class="btn btn-primary btn-sm" onclick="openGradeReportModal(${stdIdx})">📄 كشف الدرجات</button>`;
+  document.getElementById('topbarActions').innerHTML='';
   renderStudentProfile(stdIdx);
 }
 function openStudentGradesPanel(stdIdx){

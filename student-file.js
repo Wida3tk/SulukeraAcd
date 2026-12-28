@@ -43,6 +43,10 @@ function studentFileCourseRow(course,stdIdx){
     <table><thead><tr><th scope="col">الأسبوع</th>${STUDENT_FILE_FIELDS.map(([field,label])=>`<th scope="col">${label} <small>من ${settings[field]}</small></th>`).join('')}</tr></thead><tbody>${STUDENT_FILE_WEEKS.map((label,index)=>`<tr><th scope="row">${label}</th>${STUDENT_FILE_FIELDS.map(([field])=>cell(`w${index+1}`,field)).join('')}</tr>`).join('')}</tbody><tfoot><tr><th scope="row" colspan="3">الاختبار النهائي <small>من ${settings.exam}</small></th><td class="${isExamEntered(grade)?'':'sf-none'}">${isExamEntered(grade)?Number(grade.exam??0):'—'}</td></tr></tfoot></table>
     ${notes.map(note=>`<p class="sf-note">${escapeHtml(note)}</p>`).join('')}${canManageAcademicAdmin()?`<button type="button" class="btn btn-sm" onclick="openStudentGradeEditor(${stdIdx},${subject.idx})">تعديل درجات المقرر</button>`:''}</div></details>`;
 }
+function studentFileActions(stdIdx){
+  const button=(label,action,tone='')=>`<button type="button" class="btn btn-sm ${tone}" onclick="${action}(${stdIdx})">${label}</button>`;
+  return button('كشف الدرجات','openGradeReportModal','btn-primary')+(canEditStudentRecord()?button(isFinanceRole()?'تحديث المالية':'تعديل البيانات','openStudentModal'):'')+(canManageAcademicAdmin()?button('حالة الحساب','openStudentStatusModal')+button('كلمة المرور','changeStudentPassword'):'');
+}
 function renderStudentProfile(stdIdx){
   const model=studentFileModel(stdIdx),{student,courses,terms,average,passed,requests,alerts}=model;
   const staff=currentUser?.role!=='student',admin=canManageAcademicAdmin(),phone=studentFilePhone(student.phone),plan=SulukeraAcademicPolicy.resolvePlan(student);
@@ -52,6 +56,7 @@ function renderStudentProfile(stdIdx){
   const date=value=>{const parsed=new Date(value);return value&&Number.isFinite(parsed.getTime())?parsed.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}):'';};
   document.getElementById('studentProfileContent').innerHTML=`<div class="sf-page">
     <header class="sf-head"><div><h2>${escapeHtml(getStudentFullName(student))}</h2><p>${[student.id,plan||student.track,student.batch].filter(Boolean).map(escapeHtml).join(' · ')}</p></div>${studentAccountBadge(student)}</header>
+    <div class="sf-actions">${studentFileActions(stdIdx)}</div>
     ${courses.length?`<section class="sf-summary"><div><span>المعدل</span><b>${average??'—'}</b><small>${average===null?'لا يوجد مقرر مكتمل بعد':'للمقررات المكتملة فقط'}</small></div><div><span>المقررات المجتازة</span><b>${passed}<i> من ${courses.length}</i></b><div class="sf-bar" role="img" aria-label="اجتاز ${passed} من ${courses.length}">${courses.length?['pass','current','missing','fail','next'].map(state=>{const count=courses.filter(course=>course.state===state).length;return count?`<span class="is-${state}" style="flex:${count}"></span>`:'';}).join(''):''}</div></div></section>`:''}
     ${staff&&alerts.length?`<section class="sf-alerts"><h3>يحتاج متابعة</h3><ul>${alerts.map(alert=>`<li class="is-${alert.tone}"><span>${escapeHtml(alert.text)}</span>${alert.action&&admin?`<button type="button" onclick="${alert.action}">فتح</button>`:''}</li>`).join('')}</ul></section>`:''}
     ${courses.length?`<section id="studentFilePlan"><h3>الخطة الدراسية</h3><div class="sf-terms">${terms.map(term=>`<article class="sf-term"><h4>${term.number?`الفصل ${['الأول','الثاني','الثالث','الرابع','الخامس','السادس'][term.number-1]||term.number}`:'مقررات أخرى'}</h4>${term.courses.map(course=>studentFileCourseRow(course,stdIdx)).join('')}</article>`).join('')}</div></section>`:''}

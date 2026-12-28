@@ -3,6 +3,7 @@
 .sf-page ul{list-style:none}.sf-page h3{margin-bottom:12px;font-size:17px}
 .sf-head{display:flex;justify-content:space-between;align-items:center;gap:16px}
 .sf-head h2{font-size:26px;line-height:1.4}.sf-head p{margin-top:4px;color:#5b6f8a}
+.sf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:-8px}.sf-actions .btn{min-height:40px}
 .sf-summary{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:16px}
 .sf-summary>div,.sf-card,.sf-term{padding:20px;border:1px solid #dbe4f1;border-radius:16px;background:#fff}
 .sf-summary>div{display:grid;align-content:start;gap:4px}
