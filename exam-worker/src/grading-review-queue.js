@@ -1,5 +1,6 @@
 import '../../academic-policy.js';
 import '../../student-account-policy.js';
+import {assistDiscussion} from './discussion-assist.js';
 const taskKey=(kind,row)=>[kind,row.lesson_id,row.student_key,row.id||'original'].join(':');
 export async function buildGradingReviewQueue(DB,scope,root){
  const [lessons,discussions,attempts,reflections,attendance,referrals]=await Promise.all([
@@ -30,6 +31,10 @@ export async function buildGradingReviewQueue(DB,scope,root){
 export async function handleGradingReviewQueue(request,env,auth,path,ctx,scope){
  if(!path.startsWith('/coursework/review-queue'))return null;
  if(!['lecturer','admin'].includes(scope.role))throw Object.assign(Error('FORBIDDEN'),{status:403});
+ if(path==='/coursework/review-queue/assist'&&request.method==='POST'){
+  if(scope.role!=='admin')throw Object.assign(Error('FORBIDDEN'),{status:403});
+  return assistDiscussion(env,scope,await request.json());
+ }
  const names=['enrollments','packages','users','studentAdminSheets','professionalEnrollments','grades'],values=await Promise.all(names.map(p=>ctx.firebaseRead(p,auth.token))),root={...Object.fromEntries(names.map((p,i)=>[p,values[i]||{}])),students:scope.students};
  const items=await buildGradingReviewQueue(env.DB,scope,root);
  if(path==='/coursework/review-queue'&&request.method==='GET'){

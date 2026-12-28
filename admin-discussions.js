@@ -8,6 +8,7 @@ const adminDiscussionReview = {
   busy: false,
   request: 0,
   drafts: new Map(),
+  assist: new Map(),
 };
 
 async function renderAdminDiscussions() {
@@ -16,6 +17,7 @@ async function renderAdminDiscussions() {
   if (state.actor !== currentUser) {
     Object.assign(state, { actor: currentUser, tasks: [], selected: '', batch: '', subject: '', search: '', busy: false });
     state.drafts.clear();
+    state.assist.clear();
   }
   const actor = currentUser;
   const request = ++state.request;
@@ -60,6 +62,7 @@ function adminDiscussionRender() {
     <section class="card ad-answer">${task ? `<h3>${cwEscape(task.studentName)} <small>${cwEscape(task.studentId)}</small></h3><p>${cwEscape(task.subjectName)} · ${cwEscape(task.batch)} · المحاضرة ${task.week}</p>
     ${task.referral?.status === 'open' ? `<p class="alert alert-warn">محالة للإدارة. ${cwEscape(task.referral.reason)}</p>` : ''}
     <h4>سؤال المناقشة</h4><div class="ad-text">${cwEscape(task.prompt)}</div><h4>إجابة الطالب</h4><div class="ad-text" dir="auto">${cwEscape(task.answer)}</div>
+    <section id="adAssist" class="ad-assist" aria-label="ملاحظات المساعد" aria-live="polite"></section>
     <form id="adForm"><label>الدرجة من ${task.max}<input id="adScore" type="number" min="0" max="${task.max}" step="any" required value="${cwEscape(draft.score ?? '')}"></label><label>ملاحظة للطالب (اختياري)<textarea id="adFeedback" maxlength="4000">${cwEscape(draft.feedback || '')}</textarea></label><button type="submit" class="btn btn-primary">حفظ والانتقال للتالي</button></form>` : `<div class="ad-empty">${state.tasks.length ? 'لا توجد مناقشات تطابق البحث أو التصفية.' : 'اكتمل رصد جميع المناقشات المرسلة.'}</div>`}<p id="adStatus" role="status" aria-live="polite"></p></section></div></div>`;
   document.getElementById('adRefresh').onclick = renderAdminDiscussions;
   document.getElementById('adLessons').onclick = () => navTo('coursework');
@@ -74,7 +77,59 @@ function adminDiscussionRender() {
     document.getElementById('adScore').oninput = remember;
     document.getElementById('adFeedback').oninput = remember;
     document.getElementById('adForm').onsubmit = event => { event.preventDefault(); void adminDiscussionSave(task); };
+    void adminDiscussionAssist(task);
   }
+}
+
+async function adminDiscussionAssist(task, retry = false) {
+  const state = adminDiscussionReview, actor = currentUser, key = task.key + '|' + task.version;
+  if (retry) state.assist.delete(key);
+  const known = state.assist.get(key);
+  if (known) return adminDiscussionAssistRender(task, known);
+  state.assist.set(key, { status: 'loading', similar: [] });
+  adminDiscussionAssistRender(task, state.assist.get(key));
+  let result;
+  try {
+    result = await cwApi('/review-queue/assist', { lessonId: task.lessonId, studentKey: task.studentKey, attemptId: task.attemptId || undefined, version: task.version });
+  } catch {
+    result = { status: 'unavailable', similar: [] };
+  }
+  if (currentUser !== actor || state.actor !== actor) return;
+  state.assist.set(key, result);
+  adminDiscussionAssistRender(task, result);
+}
+
+function adminDiscussionAssistRender(task, result) {
+  const host = document.getElementById('adAssist');
+  // A late reply must not appear beside another student's answer.
+  if (!host || adminDiscussionReview.selected !== task.key) return;
+  const note = result.note;
+  const messages = {
+    loading: 'جاري تجهيز ملاحظات المساعد…',
+    class: 'الطالب لم يكتب إجابة، وذكر أن المناقشة تمت في المحاضرة. يرجى التأكد من مشاركته قبل الرصد.',
+    limit: 'انتهى الحد اليومي المجاني للمساعد. يعود غدًا، ويمكنك الرصد الآن كالمعتاد.',
+    unavailable: 'ملاحظات المساعد غير متاحة الآن. يمكنك الرصد كالمعتاد.',
+  };
+  host.innerHTML = `<h4>ملاحظات المساعد</h4>
+    ${result.similar.map(item => `<p class="alert alert-warn">تشابه ${item.percent}% مع إجابة ${cwEscape(item.name)} على السؤال نفسه. قد يكون المصدر واحدًا، يرجى المراجعة.</p>`).join('')}
+    ${note ? `${note.offTopic ? '<p class="alert alert-warn">تبدو الإجابة خارج السؤال.</p>' : ''}
+    <p>${cwEscape(note.summary)}</p>
+    ${note.error ? `<p><strong>خطأ علمي محتمل:</strong> ${cwEscape(note.error)}</p>` : ''}
+    ${note.missing.length ? `<p><strong>الناقص:</strong></p><ul>${note.missing.map(item => `<li>${cwEscape(item)}</li>`).join('')}</ul>` : ''}
+    <p><strong>الدرجة المقترحة: ${note.score} من ${task.max}.</strong> ${cwEscape(note.reason)}</p>
+    <p><strong>ملاحظة مقترحة للطالب:</strong> ${cwEscape(note.feedback)}</p>
+    <button type="button" class="btn" id="adUseNote">نقل الدرجة والملاحظة للتعديل</button>
+    <small>اقتراح آلي قد يخطئ. لا يُحفظ شيء إلا بعد اعتمادك.</small>` : `<p>${messages[result.status] || messages.unavailable}</p>${result.status === 'unavailable' ? '<button type="button" class="btn" id="adRetryNote">إعادة المحاولة</button>' : ''}`}`;
+  const retry = document.getElementById('adRetryNote');
+  if (retry) retry.onclick = () => void adminDiscussionAssist(task, true);
+  const use = document.getElementById('adUseNote');
+  if (use) use.onclick = () => {
+    const score = document.getElementById('adScore'), feedback = document.getElementById('adFeedback');
+    score.value = note.score;
+    if (!feedback.value.includes(note.feedback)) feedback.value = [feedback.value.trim(), note.feedback].filter(Boolean).join('\n');
+    score.oninput();
+    score.focus();
+  };
 }
 
 async function adminDiscussionSave(task) {
