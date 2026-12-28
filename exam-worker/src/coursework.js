@@ -32,7 +32,7 @@ export function attendanceGrade(percent, max, revised=true) {
   if(max===3)return revised?(percent>=50?3:percent>=20?2:percent>=10?1:0):(percent>=80?3:percent>=50?2:percent>0?1:0);
   return percent >= 80 ? max : null;
 }
-function recordingAttendanceGrade(percent,max){return percent>=80?max:percent>=50?Math.min(2,max):null;}
+export function recordingAttendanceGrade(percent,max){return percent>=80?max:percent>=50?Math.min(2,max):null;}
 const usesRecordingWatch=lesson=>lesson?.personalRecordingAttendanceAuto===true||String(lesson?.opens_at||'').slice(0,10)>='2026-11-15';
 export function revisedAttendancePolicy(lesson,max){return max===3&&String(lesson.opens_at||'').slice(0,10)>='2026-10-04';}
 function isProfessional(s) {

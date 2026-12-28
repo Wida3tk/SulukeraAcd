@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {attendanceMinutes,matchAttendance,attendanceTargets,zoomUuidPath,attendanceSchema,applyAttendanceReport,attendanceEligibleStudents,approvedAttendanceIdentity,approveAttendanceAlias,savedAttendanceNames,runAttendanceSync} from './src/zoom-attendance-sync.js';
+import {attendanceMinutes,matchAttendance,attendanceTargets,zoomUuidPath,attendanceSchema,applyAttendanceReport,attendanceEligibleStudents,approvedAttendanceIdentity,approveAttendanceAlias,savedAttendanceNames,runAttendanceSync,linkRenamedParticipants,renamedStudentSuggestion,knownAttendanceIdentity} from './src/zoom-attendance-sync.js';
 import {DatabaseSync} from 'node:sqlite';import {readFileSync} from 'node:fs';
 test('reconnects and simultaneous devices count unique clipped minutes, not the sum',()=>{
  const start=Date.parse('2026-10-11T15:00Z'),end=start+120*60000;
@@ -46,7 +46,7 @@ test('alias approval accepts enrolled Q2 student in Q2 scope and rejects wrong c
   const savedReport={host:'host',result_json:JSON.stringify({targets:['l3','l2'],unmatched:[{name:'Name'},{name:'Unknown'}]})};
   const savedAliases=sql.prepare('SELECT * FROM zoom_attendance_aliases').all(),lessons=sql.prepare('SELECT * FROM course_lessons').all();
   assert.deepEqual(savedAttendanceNames(savedReport,savedAliases,root,lessons),['Name'],'persisted approval is visible before background result refresh');
-  assert.deepEqual(savedAttendanceNames({...savedReport,host:'different'},savedAliases,root,lessons),[]);
+  assert.deepEqual(savedAttendanceNames({...savedReport,host:'different'},savedAliases,root,lessons),['Name'],'an approved name follows its course to another Zoom account');
   assert.deepEqual(savedAttendanceNames(savedReport,savedAliases,{...root,enrollments:{}},lessons),[],'removed enrollment invalidates approval display');
  }finally{globalThis.fetch=original;sql.close();}
 });
@@ -78,4 +78,42 @@ test('live importer supports dry run, protects explicit zero and manual imports,
   assert.equal((await applyAttendanceReport(env,ctx,report)).protected,1);assert.equal(sql.prepare('SELECT COUNT(*) n FROM course_attendance').get().n,1);
   assert.equal(sql.prepare('SELECT COUNT(*) n FROM homework_attempts').get().n,0);assert.equal(sql.prepare('SELECT COUNT(*) n FROM academic_discussions').get().n,0);
  }finally{globalThis.fetch=original;sql.close();}
+});
+test('one Zoom ID links a renamed participant, and an ID shared by two students links nobody',()=>{
+ const people=[{zoom_id:'z1'},{zoom_id:'z1'},{zoom_id:'z2'},{zoom_id:'z2'},{zoom_id:'z2'},{zoom_id:''},{zoom_id:''}];
+ assert.deepEqual(linkRenamedParticipants(people,['a',null,'b','c',null,'d',null]),['a','a','b','c',null,'d',null]);
+});
+test('a quick exit and return under a new name is suggested, never when both names were present together',()=>{
+ const row=(name,from,to)=>({name,join_time:'2026-12-01T15:'+from+'Z',leave_time:'2026-12-01T15:'+to+'Z'});
+ assert.equal(renamedStudentSuggestion([row('Nora','00:00','20:00'),row('new','20:10','50:00')],['a',null],'new'),'a');
+ assert.equal(renamedStudentSuggestion([row('Nora','00:00','40:00'),row('new','20:10','50:00'),row('new','40:05','41:00')],['a',null,null],'new'),null);
+ assert.equal(renamedStudentSuggestion([row('Nora','00:00','20:00'),row('Sara','00:00','20:02'),row('new','20:10','50:00')],['a','b',null],'new'),null);
+});
+test('a shared device name is remembered for its own lecture only, and conflicting names on other accounts identify nobody',()=>{
+ const roster=[{key:'a'},{key:'b'}],once=[{host:'h',scope_key:'report:r1',zoom_name:'zoom user',student_key:'a'}];
+ assert.equal(knownAttendanceIdentity(once,{id:'r1',host:'h'},'s','Zoom user',roster),'a');
+ assert.equal(knownAttendanceIdentity(once,{id:'r2',host:'h'},'s','Zoom user',roster),null);
+ const two=[{host:'x',scope_key:'s1',zoom_name:'maryam',student_key:'a'},{host:'y',scope_key:'s2',zoom_name:'maryam',student_key:'b'}];
+ assert.equal(knownAttendanceIdentity(two,{id:'r',host:'h'},'s','Maryam',roster),null);
+ assert.equal(knownAttendanceIdentity(two.slice(0,1),{id:'r',host:'h'},'s','Maryam',roster),'a');
+});
+test('linking a second name raises the automatic percentage and grade, and never a grade a person changed',async()=>{
+ const run=async(grade,approvedBy='automatic-zoom-attendance')=>{
+  const sql=new DatabaseSync(':memory:');sql.exec(readFileSync(new URL('./coursework.sql',import.meta.url),'utf8'));sql.exec(readFileSync(new URL('./coursework_sync_triggers.sql',import.meta.url),'utf8'));sql.exec('CREATE TABLE zoom_drive_transfers(meeting_uuid TEXT,lesson_ids TEXT);');
+  const DB={exec:async q=>sql.exec(q),prepare(q){const build=args=>({bind:(...a)=>build(a),first:async()=>sql.prepare(q).get(...args)||null,all:async()=>({results:sql.prepare(q).all(...args)}),run:async()=>({meta:{changes:sql.prepare(q).run(...args).changes}})});return build([]);},batch:async a=>Promise.all(a.map(s=>s.run()))},env={DB};await attendanceSchema(env);
+  sql.prepare('INSERT INTO course_lessons VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run('lesson','subject',1,'Test','2026-10-11T17:30Z','2026-10-17T17:30Z','[]','published','https://zoom.us/j/123','','',120,'now');
+  sql.prepare('INSERT INTO lesson_assessment VALUES(?,?,?,?,?)').run('lesson',5,3,6,'');
+  sql.prepare('INSERT INTO course_attendance VALUES(?,?,?,?,?,?)').run('lesson','a',12.5,'zoom-api-report',approvedBy,'before');sql.exec("UPDATE coursework_sync SET state='synced'");
+  sql.prepare('INSERT INTO zoom_attendance_aliases VALUES(?,?,?,?,?,?)').run('host','subject','nora','a','admin','now');
+  const records={students:{a:{name:'نوره سالم القرزعي',planType:'QBA',accountStatus:'active'}},subjects:{subject:{courseKey:'course_07'}},enrollments:{one:{subjectKey:'subject',studentKey:'a'}},grades:{grade_a_subject:{studentKey:'a',subjectKey:'subject',w1_attend:grade,w1_attendEntered:true,w1_hw:5}}},original=globalThis.fetch;
+  globalThis.fetch=async(url,o={})=>{const p=new URL(url).pathname.slice(1,-5);if(o.method==='PUT'){if(p==='grades/grade_a_subject')records.grades.grade_a_subject=JSON.parse(o.body);return Response.json({});}return Response.json(p==='grades/grade_a_subject'?records.grades.grade_a_subject:records[p]||null,{headers:{ETag:'e'}});};
+  const report={id:'report',uuid:'u',host:'host',meeting_id:'123',starts_at:'2026-10-11T15:00Z',ends_at:'2026-10-11T17:00Z',participants_json:JSON.stringify([{name:'Nora',join_time:'2026-10-11T15:00Z',leave_time:'2026-10-11T15:15Z'},{name:'نوره سالم القرزعي',join_time:'2026-10-11T15:15Z',leave_time:'2026-10-11T17:00Z'}])};
+  try{
+   const result=await applyAttendanceReport(env,{firebaseAdminToken:async()=>'token'},report),again=await applyAttendanceReport(env,{firebaseAdminToken:async()=>'token'},report);
+   return {raised:result.raised,again:again.raised,percent:sql.prepare('SELECT percent FROM course_attendance').get().percent,grade:records.grades.grade_a_subject,pending:sql.prepare('SELECT error FROM coursework_sync').get().error};
+  }finally{globalThis.fetch=original;sql.close();}
+ };
+ const automatic=await run(1);assert.deepEqual([automatic.raised,automatic.again,automatic.percent,automatic.grade.w1_attend,automatic.grade.w1_hw],[1,0,100,3,5]);assert.match(automatic.pending,/attendance-policy/);
+ const manual=await run(2);assert.deepEqual([manual.percent,manual.grade.w1_attend],[100,2],'a grade that differs from our own calculation stays');
+ const approved=await run(1,'u1');assert.deepEqual([approved.raised,approved.percent,approved.grade.w1_attend],[0,12.5,1],'a manual attendance record stays');
 });
