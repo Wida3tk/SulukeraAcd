@@ -7,3 +7,5 @@
 .home-note-text strong{display:block;font-size:20px;font-weight:700;line-height:1.6}
 .home-note-text p{margin:4px 0 0;color:var(--hn-soft);font-size:15px;line-height:1.8}
 @media(max-width:480px){.home-note{gap:14px;padding:16px 14px}.home-note-leaf{width:70px}.home-note-leaf i{font-size:30px}.home-note-text strong{font-size:18px}}
+.home-note>.gp-action{flex:none;margin-inline-start:auto;min-height:44px;font-size:15px}
+@media(max-width:480px){.home-note:has(>.gp-action){flex-wrap:wrap}.home-note>.gp-action{width:100%}}
