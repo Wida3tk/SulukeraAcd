@@ -482,7 +482,6 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
       </div>
 
       <!-- ACADEMIC ADVISOR -->
-      <div class="page" id="page-academicadvisor"><div id="academicAdvisorContent"></div></div>
 
       <!-- STUDENT PROFILE -->
       <div class="page" id="page-student-profile"><div id="studentProfileContent"></div></div>
@@ -655,21 +654,12 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 
       <!-- ALERTS -->
       <div class="page" id="page-alerts">
-        <div class="card card-accent" id="adminOverviewCard">
-          <div class="card-title">📊 مركز الإدارة السريع</div>
-          <div id="adminOverviewContent"><div class="alert alert-info">جاري التحميل...</div></div>
-        </div>
-        <div class="card card-accent">
-          <div class="card-title">🔔 تنبيهات الأقساط المتأخرة</div>
-          <div id="alertsContent"><div class="alert alert-info">جاري التحميل...</div></div>
-        </div>
+        <div id="studentRequestsAlertsContent"></div>
+        <details class="ad-records"><summary>سجلات الإدارة: المتعثرون وملاحظات المحاضرين وسجل النشاط</summary>
+        <div class="ad-actions" id="adminExports"><button class="btn" onclick="exportFullAcademicBackup()">تنزيل نسخة احتياطية</button><button class="btn" onclick="exportStudentRequestsReport()">تصدير الطلبات</button><button class="btn" onclick="exportActivityLogReport()">تصدير سجل النشاط</button></div>
         <div class="card card-accent" style="margin-top:1rem;">
           <div class="card-title">⚠️ الطلاب المتعثرون أكاديمياً</div>
           <div id="failAlertsContent"><div class="alert alert-info">جاري التحميل...</div></div>
-        </div>
-        <div class="card card-accent" style="margin-top:1rem;">
-          <div class="card-title">📝 طلبات الطلاب</div>
-          <div id="studentRequestsAlertsContent"><div class="alert alert-info">جاري التحميل...</div></div>
         </div>
         <div class="card card-accent" id="lecturerAlertsCard" style="margin-top:1rem;">
           <div class="card-title">🧾 ملاحظات المحاضرين للإدارة</div>
@@ -679,6 +669,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
           <div class="card-title">🕘 سجل النشاط</div>
           <div id="activityLogContent"><div class="alert alert-info">جاري التحميل...</div></div>
         </div>
+        </details>
       </div>
 
       <!-- SCHEDULE -->
@@ -1658,26 +1649,6 @@ async function saveStudentToFirebase(stdIdx, passw, previous=null){
   return {authUid,reusedAuth};
 }
 
-async function saveAdvisorCaseToFirebase(record){
-  const studentKey=record?.studentKey;
-  if(!studentKey) return null;
-  const advisorKey='advisor_'+String(studentKey).replace(/[^a-zA-Z0-9_-]/g,'_');
-  const payload={
-    studentKey,
-    status:record.status||'review',
-    priority:record.priority||'normal',
-    note:record.note||'',
-    nextAction:record.nextAction||'',
-    updatedAt:record.updatedAt||new Date().toISOString(),
-    updatedBy:record.updatedBy||currentUser?.username||currentUser?.name||'system'
-  };
-  await fbRef('advisorCases/'+advisorKey).set(payload);
-  const existingIdx=advisorCasesData.findIndex(item=>item.studentKey===studentKey);
-  const saved={_fbKey:advisorKey,...payload};
-  if(existingIdx>=0) advisorCasesData[existingIdx]=saved;
-  else advisorCasesData.unshift(saved);
-  return saved;
-}
 async function saveStudentAdminSheetToFirebase(record){
   const studentKey=record?.studentKey;
   if(!studentKey) return null;
@@ -1895,11 +1866,6 @@ let professionalAttendanceData={};
 let professionalAttendanceAliasesData={};
 let professionalAttendanceImportsData={};
 let professionalAttendancePreview=null;
-let selectedAdvisorStudentIdx=-1;
-const ADVISOR_BRIDGE_ORIGIN='https://advisor-bridge.ro7e-entaa.workers.dev';
-let advisorAccessToken='';
-let advisorThreads=[];
-let advisorTickets=[];
 let selectedAdvisorThreadId='';
 let currentStudentGradeEditor=null;
 let currentUser=null;
@@ -1968,21 +1934,6 @@ function getAdminSheetStatusMeta(status){
   };
   return map[status] || map.pending;
 }
-function getAdvisorCase(studentKey){
-  return advisorCasesData.find(item=>item.studentKey===studentKey) || null;
-}
-function getAdvisorStatusMeta(status){
-  const map={
-    review:{label:'يحتاج مراجعة',className:'badge-warn'},
-    follow_up:{label:'متابعة مطلوبة',className:'badge-admin'},
-    urgent:{label:'عاجل',className:'badge-fail'},
-    completed:{label:'مكتمل',className:'badge-pass'}
-  };
-  return map[status] || {label:'بدون تصنيف',className:'badge-student'};
-}
-function getAdvisorPriorityLabel(priority){
-  return ({low:'منخفضة',normal:'متوسطة',high:'عالية'})[priority] || 'متوسطة';
-}
 function getStudentAverage(stdIdx){
   const mySubjs = getCanonicalStudentSubjects(stdIdx);
   const totals = mySubjs.map(s=>{
@@ -1991,23 +1942,7 @@ function getStudentAverage(stdIdx){
   }).filter(v=>v>0);
   return totals.length ? Math.round(totals.reduce((a,b)=>a+b,0)/totals.length) : 0;
 }
-function getStudentAdvisorSummary(stdIdx){
-  const st=students[stdIdx];
-  const mySubjs=getCanonicalStudentSubjects(stdIdx);
-  const gradeRows=mySubjs.map(s=>grades[s.idx]?.[stdIdx]).filter(Boolean);
-  const financial=getStudentFinancialState(st);
-  const pendingRequests=studentRequestsData.filter(req=>req.studentKey===st?._fbKey && !['approved','rejected','completed'].includes(req.status)).length;
-  const failingCount=gradeRows.filter(isFailingGrade).length;
-  return {
-    average:getStudentAverage(stdIdx),
-    courseCount:mySubjs.length,
-    failingCount,
-    pendingRequests,
-    remainingAmount:financial.remainingAmount||0,
-    financialStatus:financial.remainingAmount>0?'التزامات مالية قائمة':'مكتمل ماليًا',
-    academicStatus:failingCount>0?'بحاجة لدعم أكاديمي':(mySubjs.length?'مستقر أكاديميًا':'بانتظار التسجيل في المقررات')
-  };
-}
+const isOpenStudentRequest=request=>!['approved','rejected','completed','issued','closed'].includes(request.status);
 function getImportCellValue(row, keys){
   for(const key of keys){
     const foundKey=Object.keys(row).find(col=>String(col||'').trim().toLowerCase()===key.toLowerCase());
@@ -2054,6 +1989,7 @@ function normalizeImportedStudentRow(row, index){
 
 function getStudentRequestTypeLabel(type){
   return ({
+    inquiry:'استفسار',
     leave:'طلب إجازة',
     postpone:'طلب تأجيل',
     exam_postponement:'طلب تأجيل الاختبارات',
@@ -2072,6 +2008,7 @@ function getStudentRequestStatusMeta(status){
   if(status==='approved') return {label:'مقبول', className:'badge-pass'};
   if(status==='completed') return {label:'مكتمل', className:'badge-pass'};
   if(status==='rejected') return {label:'مرفوض', className:'badge-fail'};
+  if(status==='closed') return {label:'مغلق', className:'badge-student'};
   return {label:'قيد المراجعة', className:'badge-warn'};
 }
 function getRequestAdminNoteInputId(requestKey){
@@ -2692,7 +2629,6 @@ const navConfig = {
     {id:'productivity',icon:'⏱️',label:'الساعات الإنتاجية'},
     {id:'subjects',icon:'📖',label:'المواد الدراسية'},
     {id:'students',icon:'👩‍🎓',label:'الطلاب'},
-    {id:'academicadvisor',icon:'🧭',label:'المرشد الأكاديمي'},
     {id:'cards',icon:'🪪',label:'بطاقات الطلاب'},
     {id:'users',icon:'👥',label:'المستخدمون'},
     {id:'grades',icon:'✏️',label:'إدخال الدرجات'},
@@ -2702,7 +2638,7 @@ const navConfig = {
     {id:'programs',icon:'🏫',label:'البرامج والمسارات'},
     {id:'batchplans',icon:'🧩',label:'خطط الدفعات والمقررات'},
     {id:'semesters',icon:'🗓️',label:'الفصول الدراسية'},
-    {id:'alerts',icon:'🔔',label:'التنبيهات'},
+    {id:'alerts',icon:'🧭',label:'المرشد الأكاديمي'},
     {id:'certificates',icon:'📄',label:'الإفادات التجريبية'},
     {id:'schedule',icon:'📅',label:'الجدول الأكاديمي'},
     {id:'exams',icon:'📝',label:'الاختبارات'},
@@ -2731,8 +2667,7 @@ const navConfig = {
 const EXAM_API_BASE='https://sulukera-exams.ro7e-entaa.workers.dev';
 const adminNavGroups=[
   {id:'followup',icon:'🔎',label:'المتابعة اليومية',items:[
-    {id:'alerts',icon:'🔔',label:'الطلبات والتنبيهات'},
-    {id:'academicadvisor',icon:'🧭',label:'المرشد الأكاديمي'},
+    {id:'alerts',icon:'🧭',label:'المرشد الأكاديمي'},
     {id:'productivity',icon:'⏱️',label:'الساعات الإنتاجية'}
   ]},
   {id:'academic',icon:'📚',label:'الفصل الحالي',items:[
@@ -2817,9 +2752,9 @@ const pageTitles={
   coursework:'المحاضرات والواجبات',
   attendance:'متابعة الحضور',
   discussionreview:'رصد المناقشات',
-  performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة الطلاب',academicadvisor:'المرشد الأكاديمي',
+  performance:'الأداء والتقدم',dashboard:'لوحة التحكم',subjects:'المواد الدراسية',students:'قائمة الطلاب',
   'student-profile':'سجل الطالب',cards:'بطاقات الطلاب',users:'المحاضرون والمستخدمون',
-  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'الطلبات والتنبيهات', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'الساعات الإنتاجية للمحاضرين',
+  grades:'إدخال الدرجات',reports:'التقارير الأكاديمية',programs:'البرامج والمسارات والدفعات',professionalprogram:'محتوى ومسارات البرامج المباشرة',professionalprogress:'تقدم متدربي البرامج المباشرة', batchplans:'الخطط الدراسية', graduationprojects:'مشاريع التخرج', alerts:'المرشد الأكاديمي', schedule:'الجدول الأكاديمي', exams:'الاختبارات', evaluations:'التقييم ورضا الطلاب', semesters:'الفصول الدراسية', productivity:'الساعات الإنتاجية للمحاضرين',
   settings:'الإعدادات',emailcampaigns:'الحملات البريدية',certificates:'الإفادات التجريبية',mygrades:'بياناتي ودرجاتي',lecturerexams:'نتائج الاختبارات',lecturercurrent:'المقررات الحالية',lecturerfinished:'المقررات المكتملة'
 };
 function navTo(pageId, el) {
@@ -2866,7 +2801,6 @@ function refreshPage(p) {
   if (p==='productivity') renderLecturerProductivity();
   if (p==='subjects') renderSubjectsTable();
   if (p==='students') renderStudentsTable();
-  if (p==='academicadvisor') renderAcademicAdvisorPage();
   if (p==='users') renderUsersTable();
   if (p==='grades') {
     populateGradeSubjectSelect();
@@ -3041,8 +2975,7 @@ function renderAdminDashboard(){
     sectionCount:subjects.filter(subject=>sameBatchName(subject.batch,batch)).length,
     assignedCount:subjects.filter(subject=>sameBatchName(subject.batch,batch)&&subject.lecturerUserId).length
   }));
-  const pendingRequests=getSortedStudentRequests().filter(request=>!['approved','rejected','completed'].includes(request.status));
-  const advisorFollowUps=advisorCasesData.filter(item=>['review','follow_up','urgent'].includes(item.status));
+  const pendingRequests=getSortedStudentRequests().filter(isOpenStudentRequest);
   const incompleteStudents=students.map((student,index)=>({student,index})).filter(item=>!item.student.email||!item.student.phone||!item.student.program||!item.student.track||!item.student.batch);
   const unregisteredStudents=students.map((student,index)=>({student,index})).filter(item=>!subjects.some(subject=>Array.isArray(subject.students)&&subject.students.includes(item.index)));
   const financeReview=students.map((student,index)=>({student,index,financial:getStudentFinancialState(student)})).filter(item=>!item.student.financeSnapshot&&(!item.student.totalAmount||!item.financial.installments.length));
@@ -3056,7 +2989,6 @@ function renderAdminDashboard(){
   const actions=[];
   if(dueExamReturns.length) actions.push({tone:'danger',title:'حان فتح اختبارات مؤجلة',count:dueExamReturns.length,action:"navTo('alerts',null)",detail:'راجعي طلبات تأجيل الاختبارات وافتحيها للطلاب المستحقين.'});
   if(pendingRequests.length) actions.push({tone:'warn',title:'طلبات طلاب بانتظار المراجعة',count:pendingRequests.length,action:"navTo('alerts',null)",detail:'افتح الطلبات واعتمد الإجراء المناسب.'});
-  if(advisorFollowUps.length) actions.push({tone:'danger',title:'حالات تحتاج متابعة أكاديمية',count:advisorFollowUps.length,action:"navTo('academicadvisor',null)",detail:'راجِع الحالات المسجلة لدى المرشد الأكاديمي.'});
   if(incompleteStudents.length) actions.push({tone:'info',title:'بطاقات طلاب ناقصة البيانات',count:incompleteStudents.length,action:"navTo('students',null)",detail:'استكمل وسائل التواصل أو بيانات البرنامج والدفعة.'});
   if(unregisteredStudents.length) actions.push({tone:'info',title:'طلاب بلا مقررات مسندة',count:unregisteredStudents.length,action:"navTo('students',null)",detail:'أضف المقررات من سجل الطالب أو خطط الدفعات.'});
   // Finance is not managed in this system for now.
@@ -3587,200 +3519,6 @@ function renderStudentsTable() {
   void loadGraduates();
 }
 
-function getFilteredAdvisorRows(){
-  const query=(document.getElementById('advisorSearchInput')?.value||'').toLowerCase().trim();
-  const batchFilter=document.getElementById('advisorBatchFilter')?.value||'';
-  const statusFilter=document.getElementById('advisorStatusFilter')?.value||'';
-  return students.map((student,idx)=>{
-    const summary=getStudentAdvisorSummary(idx);
-    const advisorCase=getAdvisorCase(student._fbKey) || {status:'review',priority:'normal',note:'',nextAction:''};
-    return {student,idx,summary,advisorCase};
-  }).filter(item=>{
-    if(query){
-      const haystack=[
-        getStudentFullName(item.student),
-        item.student.id||'',
-        item.student.email||'',
-        item.student.batch||''
-      ].join(' ').toLowerCase();
-      if(!haystack.includes(query)) return false;
-    }
-    if(batchFilter && !sameBatchName(item.student.batch,batchFilter)) return false;
-    if(statusFilter && item.advisorCase.status!==statusFilter) return false;
-    return true;
-  }).sort((a,b)=>(b.summary.failingCount-a.summary.failingCount) || (b.summary.pendingRequests-a.summary.pendingRequests) || (a.student.batch||'').localeCompare(b.student.batch||'', 'ar'));
-}
-function advisorConnect(){location.href=ADVISOR_BRIDGE_ORIGIN+'/advisor/bootstrap/start'}
-async function advisorEnsureAccess(){if(advisorAccessToken)return true;const p=new URLSearchParams(location.search),code=p.get('advisor_bootstrap');if(!code)return false;try{const r=await fetch(ADVISOR_BRIDGE_ORIGIN+'/advisor/bootstrap/exchange',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});if(!r.ok)throw 0;advisorAccessToken=(await r.json()).accessToken||'';p.delete('advisor_bootstrap');p.delete('advisor_exp');history.replaceState(null,'',location.pathname+(p.toString()?'?'+p:'')+location.hash);return!!advisorAccessToken}catch{return false}}
-async function advisorApi(path,options={}){const r=await fetch(ADVISOR_BRIDGE_ORIGIN+'/advisor/api/'+path,{...options,headers:{...(options.body?{'content-type':'application/json'}:{}),authorization:'Bearer '+advisorAccessToken,...(options.headers||{})}});if(r.status===401){advisorAccessToken='';throw 0}if(!r.ok)throw 0;return r.json()}
-function renderAdvisorInboxShell(){return `<div class="card card-accent" style="margin-bottom:1rem"><div class="card-title">📥 الوارد <span class="badge badge-student">Basecamp</span></div><div id="advisorInboxArea"><div class="alert alert-info">جارٍ تحميل المحادثات…</div></div></div>`}
-async function loadAdvisorInbox(){const a=document.getElementById('advisorInboxArea');if(!a)return;if(!isAdminRole()){a.innerHTML='<div class="alert alert-warn">الوارد متاح للإدارة المخولة فقط.</div>';return}if(!await advisorEnsureAccess()){a.innerHTML='<div class="alert alert-info">يتطلب الوارد جلسة قصيرة وآمنة، ولا يُحفظ رمزها في المتصفح.<br><button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="advisorConnect()">فتح الدخول الآمن</button></div>';return}try{const q=document.getElementById('advisorInboxSearch')?.value||'',s=document.getElementById('advisorInboxStatus')?.value||'',l=document.getElementById('advisorInboxLinked')?.value||'';const [threadData,ticketData]=await Promise.all([advisorApi('threads?q='+encodeURIComponent(q)+'&status='+encodeURIComponent(s)+'&linked='+encodeURIComponent(l)),advisorApi('tickets')]);advisorThreads=threadData.threads||[];advisorTickets=ticketData.tickets||[];renderAdvisorInbox()}catch{a.innerHTML='<div class="alert alert-warn">تعذر تحميل الوارد أو انتهت الجلسة.<br><button class="btn btn-primary btn-sm" onclick="advisorConnect()">إعادة الدخول الآمن</button></div>'}}
-function advisorTicketStatusLabel(s){return({NEW:'جديد',IN_REVIEW:'قيد المراجعة',WAITING_ACTION:'بانتظار إجراء',READY_TO_REPLY:'جاهز للرد',WAITING_STUDENT:'بانتظار الطالب',RESOLVED:'مغلق'})[s]||s}
-function renderAdvisorInbox(){const a=document.getElementById('advisorInboxArea');if(!a)return;const ticketFor=id=>advisorTickets.find(k=>k.thread_id===id&&k.status!=='RESOLVED')||advisorTickets.find(k=>k.thread_id===id);const counts={new:advisorTickets.filter(k=>k.status==='NEW').length,review:advisorTickets.filter(k=>k.status==='IN_REVIEW').length,action:advisorTickets.filter(k=>k.status==='WAITING_ACTION').length,urgent:advisorTickets.filter(k=>k.priority==='عاجل'&&k.status!=='RESOLVED').length,draft:advisorTickets.filter(k=>k.status==='READY_TO_REPLY').length,closed:advisorTickets.filter(k=>k.status==='RESOLVED').length};a.innerHTML=`<div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px"><span class="badge badge-student">جديد ${counts.new}</span><span class="badge badge-warn">قيد المراجعة ${counts.review}</span><span class="badge">بحاجة لإجراء ${counts.action}</span><span class="badge badge-danger">عاجل ${counts.urgent}</span><span class="badge badge-success">مسودة جاهزة ${counts.draft}</span><span class="badge">مغلق ${counts.closed}</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><input id="advisorInboxSearch" placeholder="بحث في المرسل أو الرسالة" style="flex:1;min-width:190px;padding:9px" onkeydown="if(event.key==='Enter')loadAdvisorInbox()"><select id="advisorInboxStatus" onchange="loadAdvisorInbox()"><option value="">كل الحالات</option><option value="inbox">الوارد</option><option value="awaiting_approval">بانتظار الموافقة</option><option value="in_progress">قيد المتابعة</option><option value="scheduled">مجدولة</option><option value="completed">مكتملة</option></select><select id="advisorInboxLinked" onchange="loadAdvisorInbox()"><option value="">كل الروابط</option><option value="linked">مرتبط</option><option value="unlinked">غير مرتبط</option></select><button class="btn btn-sm" onclick="loadAdvisorInbox()">تحديث</button></div><div style="display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.4fr);gap:12px"><div style="max-height:620px;overflow:auto">${advisorThreads.length?advisorThreads.map(t=>{const k=ticketFor(t.id);return `<button onclick="openAdvisorThread('${encodeURIComponent(t.id)}')" style="display:block;width:100%;text-align:right;padding:12px;margin-bottom:7px;border:1px solid var(--border);border-radius:10px;background:${t.unread_count?'#eef4ff':'white'};cursor:pointer"><strong>${escapeHtml(t.latest_sender||'محادثة Basecamp')}</strong>${t.unread_count?` <span class="badge badge-warn">${Number(t.unread_count)} غير مقروء</span>`:''}${k?` <span class="badge">${escapeHtml(k.priority)} · ${escapeHtml(advisorTicketStatusLabel(k.status))}</span>`:''}<div style="font-size:12px;margin:5px 0">${escapeHtml(k?.ai_summary||t.latest_message||'')}</div>${k?`<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(k.category)}</div>`:''}<small>${new Date(t.last_message_at).toLocaleString('ar-SA')} · ${t.linked_student_id||t.student_id?'مرتبط: '+escapeHtml(t.linked_student_id||t.student_id):'غير مرتبط'}</small></button>`}).join(''):'<div class="alert alert-info">لا توجد محادثات مطابقة.</div>'}</div><div id="advisorConversation"><div class="alert alert-info">اختر محادثة لعرضها.</div></div></div>`}
-async function openAdvisorThread(encodedId){const id=decodeURIComponent(encodedId);selectedAdvisorThreadId=id;const p=document.getElementById('advisorConversation');if(!p)return;p.innerHTML='جارٍ التحميل…';try{const d=await advisorApi('threads/'+encodeURIComponent(id));if(Number(d.thread.unread_count))await advisorApi('threads/'+encodeURIComponent(id)+'/read',{method:'POST'});renderAdvisorConversation(d.thread,d.messages||[])}catch{p.innerHTML='<div class="alert alert-warn">تعذر تحميل المحادثة.</div>'}}
-function renderAdvisorConversation(t,ms){
-  const p=document.getElementById('advisorConversation');if(!p)return;const linked=t.linked_student_id||t.student_id||'',threadId=encodeURIComponent(t.id),ticket=advisorTickets.find(k=>k.thread_id===t.id&&k.status!=='RESOLVED')||advisorTickets.find(k=>k.thread_id===t.id);
-  p.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><div><strong>${escapeHtml(ms.find(m=>m.direction==='inbound')?.sender_name||'محادثة')}</strong><div style="font-size:11px;color:var(--text-muted)">Basecamp · ${linked?'الطالب '+escapeHtml(linked):'<strong>غير مرتبط</strong>'}</div></div><select onchange="updateAdvisorThreadStatus('${threadId}',this.value)"><option value="inbox" ${t.status==='inbox'?'selected':''}>الوارد</option><option value="awaiting_approval" ${t.status==='awaiting_approval'?'selected':''}>بانتظار الموافقة</option><option value="in_progress" ${t.status==='in_progress'?'selected':''}>قيد المتابعة</option><option value="scheduled" ${t.status==='scheduled'?'selected':''}>مجدولة</option><option value="completed" ${t.status==='completed'?'selected':''}>مكتملة</option></select></div>
-  <div id="advisorMessageList" style="height:330px;overflow:auto;padding:10px;background:var(--bg);margin:10px 0;border-radius:10px">${ms.map(m=>`<div style="max-width:82%;margin:7px ${m.direction==='outbound'?'auto':'0'} 7px ${m.direction==='outbound'?'0':'auto'};padding:9px 11px;border-radius:12px;background:${m.direction==='outbound'?'#dfe9ff':'white'};border:1px solid var(--border)"><strong style="font-size:11px">${escapeHtml(m.sender_name||'')}</strong><div style="white-space:pre-wrap">${escapeHtml(m.content||'')}</div><small>${new Date(m.sent_at).toLocaleString('ar-SA')} · ${m.direction==='outbound'?'صادر':'وارد'}</small></div>`).join('')}</div>
-  ${ticket?renderAdvisorTicketPanel(ticket):'<div class="alert alert-info" style="margin-bottom:10px">لا توجد تذكرة Phase 2B لهذه المحادثة. الرسائل السابقة لوقت التفعيل لا تُحوّل إلى تذاكر.</div>'}
-  <div class="form-group" style="margin-bottom:10px"><label>رد يدوي على محادثة Basecamp</label><textarea id="advisorReplyText" maxlength="2000" placeholder="اكتب الرد هنا…" style="min-height:82px"></textarea><div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><small style="color:var(--text-muted)">الرد اليدوي متاح دائمًا، حتى عند تعذر التحليل أو عدم ربط طالب.</small><button id="advisorReplyButton" class="btn btn-primary btn-sm" onclick="sendAdvisorReply('${threadId}')">إرسال الرد</button></div></div>
-  <details style="border-top:1px solid var(--border);padding-top:9px"><summary style="cursor:pointer;font-weight:700">ربط اختياري بملف طالب ${linked?'— '+escapeHtml(linked):'— غير مرتبط'}</summary><div style="display:flex;gap:7px;margin-top:9px"><input id="advisorStudentLink" list="advisorStudentChoices" value="${escapeHtml(linked)}" placeholder="رقم الطالب (اختياري)" style="flex:1;padding:9px"><datalist id="advisorStudentChoices">${students.map(s=>`<option value="${escapeHtml(s.id||s._fbKey||'')}">${escapeHtml(getStudentFullName(s))}</option>`).join('')}</datalist><button class="btn btn-sm" onclick="saveAdvisorStudentLink('${threadId}')">تأكيد الربط</button>${linked?`<button class="btn btn-sm" onclick="unlinkAdvisorStudent('${threadId}')">إلغاء الربط</button>`:''}</div></details>`;
-  const list=document.getElementById('advisorMessageList');if(list)list.scrollTop=list.scrollHeight;
-}
-function renderAdvisorTicketPanel(k){const disabled=k.analysis_state==='disabled'||k.analysis_state==='failed';return `<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin:10px 0;background:#fff"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>مساعدة المرشد · ${escapeHtml(advisorTicketStatusLabel(k.status))}</strong><span class="badge ${k.priority==='عاجل'?'badge-danger':'badge-warn'}">${escapeHtml(k.priority)}</span></div>${disabled?`<div class="alert alert-warn" style="margin-top:8px">تعذر التحليل${k.analysis_error_code==='provider_not_configured'?' — مزود الذكاء الاصطناعي غير مهيأ':''}. الرد اليدوي ما زال متاحًا.</div>`:`<div style="display:grid;gap:7px;margin-top:9px"><div><strong>ملخص الحالة:</strong> ${escapeHtml(k.ai_summary||'بانتظار التحليل')}</div><div><strong>التصنيف:</strong> ${escapeHtml(k.category||'أخرى')}</div><div><strong>المطلوب من المرشد:</strong> ${escapeHtml(k.requested_action||'—')}</div><div><strong>الإجراء المقترح:</strong> ${escapeHtml(k.recommended_action||'—')}</div>${k.requires_human_action?'<div class="alert alert-warn">يتطلب إجراء/قرار بشري</div>':''}</div>`}<label style="display:block;margin-top:9px;font-weight:700">الرد المقترح (قابل للتعديل)</label><textarea id="advisorTicketReply" maxlength="2000" style="min-height:90px">${escapeHtml(k.final_reply||k.suggested_reply||'')}</textarea><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:7px"><button class="btn btn-primary btn-sm" onclick="approveAdvisorTicket('${encodeURIComponent(k.id)}')">اعتماد وإرسال</button><button class="btn btn-sm" onclick="saveAdvisorTicketDraft('${encodeURIComponent(k.id)}')">حفظ كمسودة</button><button class="btn btn-sm" onclick="reanalyzeAdvisorTicket('${encodeURIComponent(k.id)}')">إعادة اقتراح</button><button class="btn btn-sm" onclick="closeAdvisorTicket('${encodeURIComponent(k.id)}')">إغلاق بدون رد</button></div></div>`}
-async function saveAdvisorTicketDraft(id){const text=document.getElementById('advisorTicketReply')?.value||'';await advisorApi('tickets/'+id,{method:'PATCH',body:JSON.stringify({finalReply:text,status:'IN_REVIEW'})});showToast('تم حفظ المسودة');await loadAdvisorInbox()}
-async function reanalyzeAdvisorTicket(id){try{await advisorApi('tickets/'+id+'/reanalyze',{method:'POST'});showToast('تم تحديث الاقتراح')}catch{showToast('تعذر التحليل؛ الرد اليدوي ما زال متاحًا')}await loadAdvisorInbox()}
-async function closeAdvisorTicket(id){await advisorApi('tickets/'+id,{method:'PATCH',body:JSON.stringify({status:'RESOLVED'})});showToast('تم إغلاق التذكرة بدون رد');await loadAdvisorInbox()}
-async function approveAdvisorTicket(id){const input=document.getElementById('advisorTicketReply'),text=input?.value||'';if(!text.trim())return showToast('اكتب الرد المعتمد أولاً');try{await advisorApi('tickets/'+id+'/approve-send',{method:'POST',body:JSON.stringify({text})});showToast('تم اعتماد وإرسال النص نفسه إلى محادثة Basecamp الأصلية');await loadAdvisorInbox()}catch{showToast('تعذر الإرسال؛ لم يتم اعتماد التذكرة')}}
-async function sendAdvisorReply(id){const input=document.getElementById('advisorReplyText'),button=document.getElementById('advisorReplyButton'),text=input?.value?.trim();if(!text)return showToast('اكتب الرد أولاً');if(button){button.disabled=true;button.textContent='جارٍ الإرسال…'}try{await advisorApi('threads/'+id+'/reply',{method:'POST',body:JSON.stringify({text})});if(input)input.value='';showToast('تم إرسال الرد إلى محادثة Basecamp الأصلية');const list=document.getElementById('advisorMessageList');if(list){const item=document.createElement('div');item.style.cssText='max-width:82%;margin:7px auto 7px 0;padding:9px 11px;border-radius:12px;background:#dfe9ff;border:1px solid var(--border)';item.innerHTML='<strong style="font-size:11px">المرشد الأكاديمي</strong><div style="white-space:pre-wrap"></div><small>'+new Date().toLocaleString('ar-SA')+' · صادر</small>';item.querySelector('div').textContent=text;list.appendChild(item);list.scrollTop=list.scrollHeight}}catch{showToast('تعذر إرسال الرد؛ حاول مرة أخرى')}finally{if(button){button.disabled=false;button.textContent='إرسال الرد'}}}
-async function updateAdvisorThreadStatus(id,status){await advisorApi('threads/'+id+'/status',{method:'PATCH',body:JSON.stringify({status})});await loadAdvisorInbox()}
-async function saveAdvisorStudentLink(id){const studentId=document.getElementById('advisorStudentLink')?.value?.trim();if(!studentId)return showToast('أدخل رقم الطالب');await advisorApi('threads/'+id+'/student-link',{method:'POST',body:JSON.stringify({studentId})});showToast('تم ربط الطالب');await loadAdvisorInbox()}
-async function unlinkAdvisorStudent(id){await advisorApi('threads/'+id+'/student-link',{method:'DELETE'});showToast('تم إلغاء الربط');await loadAdvisorInbox()}
-function renderAcademicAdvisorPage(){
-  const container=document.getElementById('academicAdvisorContent');
-  if(!container) return;
-  const currentSearch=document.getElementById('advisorSearchInput')?.value||'';
-  const currentBatch=document.getElementById('advisorBatchFilter')?.value||'';
-  const currentStatus=document.getElementById('advisorStatusFilter')?.value||'';
-  const rows=getFilteredAdvisorRows();
-  if(selectedAdvisorStudentIdx<0 && rows.length) selectedAdvisorStudentIdx=rows[0].idx;
-  const reviewCount=rows.filter(item=>(item.advisorCase.status||'review')==='review').length;
-  const urgentCount=rows.filter(item=>item.advisorCase.status==='urgent').length;
-  const followUpCount=rows.filter(item=>item.advisorCase.status==='follow_up').length;
-  const pendingRequests=rows.reduce((sum,item)=>sum+item.summary.pendingRequests,0);
-  const batchOptions=getAllKnownBatches().map(batch=>`<option value="${batch}">${batch}</option>`).join('');
-  container.innerHTML=`${renderAdvisorInboxShell()}
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-bottom:1rem;">
-      <div class="stat"><div class="stat-icon">🎓</div><div class="stat-label">إجمالي الطلاب</div><div class="stat-value">${students.length}</div><div class="stat-sub">في النظام</div></div>
-      <div class="stat"><div class="stat-icon">📝</div><div class="stat-label">ملفات للمراجعة</div><div class="stat-value">${reviewCount}</div><div class="stat-sub">بحاجة متابعة أولية</div></div>
-      <div class="stat"><div class="stat-icon">🚨</div><div class="stat-label">حالات عاجلة</div><div class="stat-value">${urgentCount}</div><div class="stat-sub">أولوية عالية</div></div>
-      <div class="stat"><div class="stat-icon">📨</div><div class="stat-label">طلبات معلقة</div><div class="stat-value">${pendingRequests}</div><div class="stat-sub">من بوابة الطالب</div></div>
-    </div>
-    <div style="display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,0.95fr);gap:1rem;align-items:start;">
-      <div class="card card-accent">
-        <div class="card-title">لوحة المرشد الأكاديمي</div>
-        <div class="alert alert-info">هذه الصفحة خاصة بالإدارة فقط لمتابعة الحالات والملاحظات والتقدم الأكاديمي والمالي، ولا تظهر للطالب أو المحاضر.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1rem;">
-          <input type="text" id="advisorSearchInput" placeholder="بحث بالاسم أو الرقم أو البريد" oninput="renderAcademicAdvisorPage()" style="flex:1;min-width:220px;padding:9px 14px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:inherit;">
-          <select id="advisorBatchFilter" onchange="renderAcademicAdvisorPage()" style="padding:9px 12px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px;font-family:inherit;background:white;">
-            <option value="">كل الدفعات</option>${batchOptions}
-          </select>
-          <select id="advisorStatusFilter" onchange="renderAcademicAdvisorPage()" style="padding:9px 12px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px;font-family:inherit;background:white;">
-            <option value="">كل الحالات</option>
-            <option value="review">يحتاج مراجعة</option>
-            <option value="follow_up">متابعة مطلوبة</option>
-            <option value="urgent">عاجل</option>
-            <option value="completed">مكتمل</option>
-          </select>
-        </div>
-        <div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الدفعة</th><th>التقدم</th><th>الأكاديمية</th><th>المالية</th><th>حالة المرشد</th><th>إجراء</th></tr></thead><tbody>
-          ${rows.length?rows.map(item=>{
-            const statusMeta=getAdvisorStatusMeta(item.advisorCase.status||'review');
-            return `<tr>
-              <td><strong>${getStudentFullName(item.student)}</strong><div style="font-size:11px;color:var(--text-muted)">${item.student.id||'—'}${item.student.email?` • ${item.student.email}`:''}</div></td>
-              <td><span class="badge badge-student">${item.student.batch||'—'}</span></td>
-              <td>${item.summary.average?item.summary.average+'/100':'—'}<div style="font-size:11px;color:var(--text-muted)">${item.summary.courseCount} مقرر</div></td>
-              <td><span class="badge ${item.summary.failingCount>0?'badge-fail':'badge-pass'}">${item.summary.academicStatus}</span></td>
-              <td><span class="badge ${item.summary.remainingAmount>0?'badge-warn':'badge-pass'}">${item.summary.financialStatus}</span></td>
-              <td><span class="badge ${statusMeta.className}">${statusMeta.label}</span></td>
-              <td style="display:flex;gap:4px;"><button class="btn btn-sm" onclick="selectAdvisorStudent(${item.idx})">متابعة</button><button class="btn btn-sm btn-primary" onclick="openStudentProfile(${item.idx})">الملف</button></td>
-            </tr>`;
-          }).join(''):`<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">لا توجد بيانات مطابقة</td></tr>`}
-        </tbody></table></div>
-      </div>
-      <div class="card card-accent">${renderAdvisorDetailsPanel()}</div>
-    </div>
-  `;
-  const search=document.getElementById('advisorSearchInput');
-  const batch=document.getElementById('advisorBatchFilter');
-  const status=document.getElementById('advisorStatusFilter');
-  if(search) search.value=currentSearch || search.dataset.value || '';
-  if(batch) batch.value=currentBatch || batch.dataset.value || '';
-  if(status) status.value=currentStatus || status.dataset.value || '';
-  loadAdvisorInbox();
-}
-function renderAdvisorDetailsPanel(){
-  if(selectedAdvisorStudentIdx<0 || !students[selectedAdvisorStudentIdx]){
-    return `<div class="card-title">تفاصيل الحالة</div><div class="alert alert-warn">اختاري طالبًا من الجدول لفتح بطاقة المتابعة.</div>`;
-  }
-  const student=students[selectedAdvisorStudentIdx];
-  const summary=getStudentAdvisorSummary(selectedAdvisorStudentIdx);
-  const advisorCase=getAdvisorCase(student._fbKey) || {status:'review',priority:'normal',note:'',nextAction:''};
-  const statusMeta=getAdvisorStatusMeta(advisorCase.status||'review');
-  const recentLogs=getStudentActivityLogs(student._fbKey, 5);
-  return `
-    <div class="card-title">بطاقة متابعة خاصة</div>
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:1rem;">
-      <div><div style="font-size:18px;font-weight:800">${getStudentFullName(student)}</div><div style="font-size:12px;color:var(--text-muted)">${student.id||'—'} • ${student.batch||'بدون دفعة'}</div></div>
-      <span class="badge ${statusMeta.className}">${statusMeta.label}</span>
-    </div>
-    <div class="info-grid" style="margin-bottom:1rem;">
-      <div class="info-item"><div class="info-item-label">المتوسط</div><div class="info-item-value">${summary.average?summary.average+'/100':'—'}</div></div>
-      <div class="info-item"><div class="info-item-label">المقررات</div><div class="info-item-value">${summary.courseCount}</div></div>
-      <div class="info-item"><div class="info-item-label">الطلبات المعلقة</div><div class="info-item-value">${summary.pendingRequests}</div></div>
-      <div class="info-item"><div class="info-item-label">المتبقي المالي</div><div class="info-item-value">${summary.remainingAmount.toLocaleString()} ر.س</div></div>
-    </div>
-    <div class="form-group"><label>حالة المتابعة</label>
-      <select id="advisorCaseStatus">
-        <option value="review" ${(advisorCase.status||'review')==='review'?'selected':''}>يحتاج مراجعة</option>
-        <option value="follow_up" ${advisorCase.status==='follow_up'?'selected':''}>متابعة مطلوبة</option>
-        <option value="urgent" ${advisorCase.status==='urgent'?'selected':''}>عاجل</option>
-        <option value="completed" ${advisorCase.status==='completed'?'selected':''}>مكتمل</option>
-      </select>
-    </div>
-    <div class="form-group"><label>الأولوية</label>
-      <select id="advisorCasePriority">
-        <option value="low" ${advisorCase.priority==='low'?'selected':''}>منخفضة</option>
-        <option value="normal" ${(advisorCase.priority||'normal')==='normal'?'selected':''}>متوسطة</option>
-        <option value="high" ${advisorCase.priority==='high'?'selected':''}>عالية</option>
-      </select>
-    </div>
-    <div class="form-group"><label>ملاحظة داخلية</label><textarea id="advisorCaseNote" placeholder="ملاحظات خاصة بالمرشد الأكاديمي فقط...">${escapeHtml(advisorCase.note||'')}</textarea></div>
-    <div class="form-group"><label>الإجراء القادم</label><input type="text" id="advisorCaseNextAction" value="${escapeHtml(advisorCase.nextAction||'')}" placeholder="مثال: مراجعة الملف، التواصل، تقييم الاجتياز"></div>
-    <div class="modal-actions" style="justify-content:flex-start;margin-top:0;">
-      <button class="btn btn-primary" onclick="saveAdvisorCase()">حفظ المتابعة</button>
-      <button class="btn" onclick="openStudentProfile(${selectedAdvisorStudentIdx})">فتح ملف الطالب</button>
-    </div>
-    <div style="margin-top:1rem;">
-      <div style="font-weight:700;margin-bottom:8px;">آخر النشاط</div>
-      ${recentLogs.length?recentLogs.map(log=>`<div style="padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);margin-bottom:8px;"><div style="font-weight:700;font-size:12px">${log.action||'تحديث'}</div><div style="font-size:11px;color:var(--text-muted)">${log.details||'—'}</div><div style="font-size:10px;color:var(--text-light);margin-top:4px">${log.createdAt||''}</div></div>`).join(''):'<div class="alert alert-info">لا يوجد نشاط حديث لهذا الطالب.</div>'}
-    </div>
-  `;
-}
-function selectAdvisorStudent(stdIdx){
-  selectedAdvisorStudentIdx=stdIdx;
-  const search=document.getElementById('advisorSearchInput');
-  const batch=document.getElementById('advisorBatchFilter');
-  const status=document.getElementById('advisorStatusFilter');
-  if(search) search.dataset.value=search.value;
-  if(batch) batch.dataset.value=batch.value;
-  if(status) status.dataset.value=status.value;
-  renderAcademicAdvisorPage();
-}
-async function saveAdvisorCase(){
-  const student=students[selectedAdvisorStudentIdx];
-  if(!student?._fbKey) return showToast('تعذر تحديد الطالب');
-  const record={
-    studentKey:student._fbKey,
-    status:document.getElementById('advisorCaseStatus')?.value||'review',
-    priority:document.getElementById('advisorCasePriority')?.value||'normal',
-    note:document.getElementById('advisorCaseNote')?.value?.trim()||'',
-    nextAction:document.getElementById('advisorCaseNextAction')?.value?.trim()||'',
-    updatedAt:new Date().toISOString(),
-    updatedBy:currentUser?.username||currentUser?.name||'system'
-  };
-  await saveAdvisorCaseToFirebase(record);
-  await saveActivityLog({
-    action:'تحديث متابعة أكاديمية',
-    targetType:'advisor_case',
-    targetKey:student._fbKey,
-    targetLabel:getStudentFullName(student),
-    studentKey:student._fbKey,
-    details:`تم تحديث حالة المرشد إلى ${getAdvisorStatusMeta(record.status).label}`
-  });
-  renderAcademicAdvisorPage();
-  showToast('تم حفظ ملاحظة المرشد الأكاديمي');
-}
 function openStudentImportModal(){
   studentImportPreviewRows=[];
   const summary=document.getElementById('studentImportSummary');
@@ -6516,7 +6254,7 @@ function professionalAdminSessions(unit,trackKey,unitKey){
 function professionalEnrollmentRows(){
   return Object.entries(professionalEnrollmentsData||{}).filter(([,programs])=>programs?.[PROFESSIONAL_PROGRAM_ID]).map(([studentKey,programs])=>{const enrollment=programs[PROFESSIONAL_PROGRAM_ID],student=students.find(s=>s._fbKey===studentKey),accountStatus=SulukeraStudentAccount.resolve(student,programs);return {studentKey,...enrollment,accountStatus,status:accountStatus==='active'?enrollment.status:'paused'};});
 }
-function professionalStudentRequestCount(studentKey){return studentRequestsData.filter(request=>request.studentKey===studentKey&&!['approved','rejected','completed'].includes(request.status)).length;}
+function professionalStudentRequestCount(studentKey){return studentRequestsData.filter(request=>request.studentKey===studentKey&&isOpenStudentRequest(request)).length;}
 let professionalEnrollmentRepairRunning=false;
 let professionalStudentStatusFilter='active';
 function isProfessionalStudentRecord(student){return student?.planType==='PROFESSIONAL'||String(student?.batch||'').startsWith('PRO-')||isProfessionalProgramName(student?.program);}
@@ -8383,43 +8121,6 @@ function getProfessionalScheduledExams(){
 }
 function getProfessionalRequestAffectedExams(request){const exams=getProfessionalScheduledExams();if(request.type==='exam_postponement')return exams.filter(exam=>exam.key===(request.professionalExamKey||request.subjectKey)||exam.date===request.returnDate);if(request.type==='leave'&&request.professionalProgramId&&request.leaveStartDate)return exams.filter(exam=>exam.date>=request.leaveStartDate&&exam.date<=(request.leaveEndDate||request.leaveStartDate));return [];}
 function renderAlertsPage(){
-  // Overdue installments
-  const overdue = [];
-  students.forEach((st,idx)=>{
-    (st.installments||[]).forEach(inst=>{
-      if(inst.status==='overdue'){
-        overdue.push({student:getStudentFullName(st), id:st.id, label:inst.label, amount:inst.amount, due:inst.due, idx});
-      }
-    });
-    (st.installments||[]).forEach(inst=>{
-      if(inst.status==='pending' && inst.due && new Date(inst.due) < new Date()){
-        overdue.push({student:getStudentFullName(st), id:st.id, label:inst.label+' (تجاوز الموعد)', amount:inst.amount, due:inst.due, idx});
-      }
-    });
-  });
-
-  const alertsEl = document.getElementById('alertsContent');
-  if(alertsEl){
-    if(!overdue.length){
-      alertsEl.innerHTML='<div class="alert alert-success">✅ لا توجد أقساط متأخرة</div>';
-    } else {
-      alertsEl.innerHTML=`
-        <div class="alert alert-danger">⚠️ يوجد ${overdue.length} قسط متأخر أو تجاوز الموعد</div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>الطالب</th><th>الرقم</th><th>القسط</th><th>المبلغ</th><th>تاريخ الاستحقاق</th><th>إجراء</th></tr></thead>
-          <tbody>${overdue.map(o=>`<tr>
-            <td><strong>${o.student}</strong></td>
-            <td class="mono">${o.id}</td>
-            <td>${o.label}</td>
-            <td style="color:var(--danger);font-weight:700">${(o.amount||0).toLocaleString()} ر.س</td>
-            <td style="color:var(--danger)">${o.due||'—'}</td>
-            <td><button class="btn btn-sm btn-primary" onclick="openStudentProfile(${o.idx})">عرض الملف</button></td>
-          </tr>`).join('')}
-          </tbody>
-        </table></div>`;
-    }
-  }
-
   // Academic failures
   const failures = [];
   students.forEach((st,idx)=>{
@@ -8429,28 +8130,6 @@ function renderAlertsPage(){
       failures.push({student:getStudentFullName(st), id:st.id, count:failedSubjs.length, subjects:failedSubjs.map(s=>s.name), idx});
     }
   });
-  const adminOverviewCard = document.getElementById('adminOverviewCard');
-  const adminOverviewEl = document.getElementById('adminOverviewContent');
-  if(adminOverviewCard) adminOverviewCard.style.display = isAdminRole() ? 'block' : 'none';
-  if(adminOverviewEl && isAdminRole()){
-    const requests = getSortedStudentRequests();
-    const pendingRequests = requests.filter(item=>!item.status || item.status==='pending').length;
-    const criticalFollowUps = lecturerFollowUpsData.filter(item=>item.status==='attention' || item.status==='at_risk' || item.sentToAdminAt).length;
-    adminOverviewEl.innerHTML=`
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
-        <div style="background:var(--bg);border-radius:14px;padding:14px;"><div style="font-size:11px;color:var(--text-muted)">إجمالي الطلاب</div><div style="font-size:28px;font-weight:900;color:var(--primary-dark);margin-top:4px">${students.length}</div></div>
-        <div style="background:#fff7e8;border-radius:14px;padding:14px;"><div style="font-size:11px;color:#9a5a00">طلبات قيد المراجعة</div><div style="font-size:28px;font-weight:900;color:#9a5a00;margin-top:4px">${pendingRequests}</div></div>
-        <div style="background:#fff0f0;border-radius:14px;padding:14px;"><div style="font-size:11px;color:#b42318">أقساط متأخرة</div><div style="font-size:28px;font-weight:900;color:#b42318;margin-top:4px">${overdue.length}</div></div>
-        <div style="background:#eef4ff;border-radius:14px;padding:14px;"><div style="font-size:11px;color:#0D40FC">متابعات تحتاج تدخل</div><div style="font-size:28px;font-weight:900;color:#0D40FC;margin-top:4px">${criticalFollowUps}</div></div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="exportFullAcademicBackup()">تنزيل نسخة احتياطية</button>
-        <button class="btn" onclick="exportStudentRequestsReport()">تصدير الطلبات</button>
-        <button class="btn" onclick="exportActivityLogReport()">تصدير سجل النشاط</button>
-      </div>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:10px">هذه الأدوات مخصصة للإدارة فقط وتساعدك على حفظ السجلات والمتابعة السريعة قبل أي تعديل كبير.</div>`;
-  }
-
   const failEl = document.getElementById('failAlertsContent');
   if(failEl){
     if(!failures.length){
@@ -8525,46 +8204,9 @@ function renderAlertsPage(){
         </table></div>`;
     }
   }
-  const requestsEl = document.getElementById('studentRequestsAlertsContent');
-  if(requestsEl){
-    const lecturerRequests=[...lecturerLeaveRequestsData].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
-    const lecturerLeaveMarkup=`<section style="margin-bottom:22px"><div class="card-title">🏖️ طلبات إجازات المحاضرين</div>${lecturerRequests.length?`<div class="request-board">${lecturerRequests.map(request=>{const status=request.status==='approved'?['معتمدة','badge-pass']:request.status==='rejected'?['مرفوضة','badge-fail']:request.status==='completed'?['منتهية','badge-info']:['قيد المراجعة','badge-warn'];return `<article class="request-card"><header class="request-card-head"><div><strong>${escapeHtml(request.lecturerName||request.lecturerKey||'محاضر')}</strong><div style="font-size:11px;color:var(--text-muted);margin-top:4px">${escapeHtml(request.fromDate)} — ${escapeHtml(request.toDate)}</div></div><span class="badge ${status[1]}">${status[0]}</span></header><div class="request-card-body"><div>${escapeHtml(request.reason||'لا توجد تفاصيل إضافية')}</div><div><label>ملاحظة الإدارة</label><textarea id="lecturer_leave_note_${request._fbKey}">${escapeHtml(request.adminNote||'')}</textarea></div></div><footer class="request-card-actions">${request.status==='pending'||!request.status?`<button class="btn btn-success btn-sm" onclick="updateLecturerLeaveRequest('${request._fbKey}','approved')">اعتماد الإجازة</button><button class="btn btn-danger btn-sm" onclick="updateLecturerLeaveRequest('${request._fbKey}','rejected')">رفض</button>`:request.status==='approved'?`<button class="btn btn-primary btn-sm" onclick="updateLecturerLeaveRequest('${request._fbKey}','completed')">إنهاء الإجازة</button>`:''}</footer></article>`}).join('')}</div>`:'<div class="alert alert-info">لا توجد طلبات إجازة من المحاضرين.</div>'}</section><div class="card-title">📝 طلبات الطلاب</div>`;
-    const requests = getSortedStudentRequests().map(request=>{
-      const studentIdx = students.findIndex(student=>student._fbKey===request.studentKey);
-      const student = studentIdx >= 0 ? students[studentIdx] : null;
-      return {...request, studentIdx, student, statusMeta:getStudentRequestStatusMeta(request.status)};
-    }).sort((a,b)=>{
-      const priority=status=>!status||['pending','returned_to_admin'].includes(status)?0:status==='awaiting_lecturer_review'?1:status==='approved'?2:3;
-      return priority(a.status)-priority(b.status)||(b.createdAt||'').localeCompare(a.createdAt||'');
-    });
-    const pendingCount = requests.filter(request=>!request.status || request.status==='pending' || request.status==='returned_to_admin').length;
-    const awaitingLecturerCount = requests.filter(request=>request.status==='awaiting_lecturer_review').length;
-    const completedCount = requests.filter(request=>request.status==='approved' || request.status==='completed').length;
-    const rejectedCount = requests.filter(request=>request.status==='rejected').length;
-    const todayIso=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
-    const dueExamReturns=requests.filter(request=>request.type==='exam_postponement'&&request.status==='approved'&&request.returnDate&&request.returnDate<=todayIso);
-
-    if(!requests.length){
-      requestsEl.innerHTML=lecturerLeaveMarkup+'<div class="alert alert-info">لا توجد طلبات مرفوعة من الطلاب حتى الآن</div>';
-    } else {
-      requestsEl.innerHTML=lecturerLeaveMarkup+`
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <span class="badge badge-warn">قيد المراجعة: ${pendingCount}</span>
-          <span class="badge badge-admin">لدى عضو هيئة التدريس: ${awaitingLecturerCount}</span>
-          <span class="badge badge-pass">منجزة أو مقبولة: ${completedCount}</span>
-          <span class="badge badge-fail">مرفوضة: ${rejectedCount}</span>
-          ${dueExamReturns.length?`<span class="badge badge-warn">حان فتح الاختبارات: ${dueExamReturns.length}</span>`:''}
-        </div>
-        <div class="request-board">${requests.map(request=>`<article class="request-card">
-          <header class="request-card-head"><div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong style="font-size:15px">${escapeHtml(request.student?getStudentFullName(request.student):'طالب غير مرتبط')}</strong><span class="badge badge-student">${escapeHtml(request.student?.batch||'—')}</span><span class="badge ${request.statusMeta.className}">${request.statusMeta.label}</span></div><div style="font-size:11px;color:var(--text-muted);margin-top:5px">${escapeHtml(request.student?.id||'—')} · رُفع في ${request.createdAt?new Date(request.createdAt).toLocaleDateString('ar-SA'):'—'}</div></div><span class="request-type-badge">${getStudentRequestTypeLabel(request.type)}</span></header>
-          <div class="request-card-body"><div><div style="font-size:15px;font-weight:900;margin-bottom:7px">${escapeHtml(request.title||'—')}</div><div style="font-size:12px;line-height:1.9;color:var(--text)">${escapeHtml(request.details||'—')}</div>${request.subjectName?`<div style="margin-top:8px"><span class="badge badge-info">الاختبار: ${escapeHtml(request.subjectName)}</span></div>`:''}${request.leaveStartDate?`<div style="margin-top:8px;color:var(--primary);font-weight:800">مدة الإجازة: ${escapeHtml(request.leaveStartDate)} — ${escapeHtml(request.leaveEndDate||request.leaveStartDate)}</div>`:request.returnDate?`<div style="margin-top:8px;color:${request.returnDate<=todayIso?'var(--danger)':'var(--primary)'};font-weight:800">تاريخ العودة/الاختبار: ${escapeHtml(request.returnDate)}${request.status==='approved'&&request.returnDate<=todayIso?' · يحتاج متابعة':''}</div>`:''}${request.professionalProgramId?(()=>{const affected=getProfessionalRequestAffectedExams(request);return `<div class="alert ${affected.length?'alert-warn':'alert-info'}" style="margin-top:10px">${affected.length?`يتقاطع الطلب مع: ${affected.map(exam=>`${escapeHtml(exam.title)} (${escapeHtml(exam.date)})`).join('، ')}`:'لا يوجد اختبار مهني مجدول داخل مدة الطلب حاليًا.'}</div>`;})():''}${request.lecturerNote?`<div class="alert alert-info" style="margin-top:10px">ملاحظة عضو هيئة التدريس: ${escapeHtml(request.lecturerNote)}</div>`:''}</div><div><label style="font-size:12px;font-weight:900;display:block;margin-bottom:7px;color:var(--primary-dark)">ملاحظات الإدارة للطالب</label><textarea class="request-admin-note" id="${getRequestAdminNoteInputId(request._fbKey)}" placeholder="اكتبي ملاحظات الإدارة التي ستظهر للطالب">${escapeHtml(request.adminNote||'')}</textarea>${request.reviewedAt?`<div style="font-size:10px;color:var(--text-muted);margin-top:6px">آخر مراجعة: ${new Date(request.reviewedAt).toLocaleDateString('ar-SA')}${request.reviewedBy?` · ${escapeHtml(request.reviewedBy)}`:''}</div>`:''}</div></div>
-          <footer class="request-card-actions">${typeof requestAssignControl==='function'?requestAssignControl(request):''}${request.studentIdx>=0?`<button class="btn btn-sm" onclick="openStudentProfile(${request.studentIdx})">👤 ملف الطالب</button>`:''}${request.type==='certificate_request'?`<button class="btn btn-primary btn-sm" onclick="openCertificateStudio('${request._fbKey}')">📄 تجهيز الإفادة التجريبية</button><button class="btn btn-danger btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','rejected')">رفض</button>`:request.type==='grade_review'?(request.status==='awaiting_lecturer_review'?'<span class="badge badge-admin">بانتظار عضو هيئة التدريس</span>':request.status==='completed'?(request.resolvedDirectly?'<span class="badge badge-pass">تمت المعالجة من الإدارة</span>':'<span class="badge badge-pass">تم اعتماد المراجعة</span>'):`<button class="btn btn-primary btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','awaiting_lecturer_review')">إحالة للمحاضر</button><button class="btn btn-success btn-sm" onclick="markStudentRequestHandled('${request._fbKey}')">✓ تمت المعالجة</button><button class="btn btn-danger btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','rejected')">رفض</button>`):(request.type==='exam_postponement'||(request.type==='leave'&&request.professionalProgramId))?(request.status==='approved'?`<button class="btn btn-success btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','completed')">${request.type==='leave'?'إنهاء الإجازة وفتح الاختبارات':'فتح الاختبارات'}</button><button class="btn btn-danger btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','rejected')">إلغاء الاستثناء</button>`:request.status==='completed'?`<span class="badge badge-pass">${request.resolvedDirectly?'تمت المعالجة من الإدارة':request.type==='leave'?'انتهت الإجازة':'تم فتح الاختبارات'}</span>`:`<button class="btn btn-success btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','approved')">${request.type==='leave'?'اعتماد الإجازة':'قبول التأجيل'}</button><button class="btn btn-success btn-sm" onclick="markStudentRequestHandled('${request._fbKey}')">✓ تمت المعالجة</button><button class="btn btn-danger btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','rejected')">رفض</button>`):`<button class="btn btn-success btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','approved')">قبول</button><button class="btn btn-success btn-sm" onclick="markStudentRequestHandled('${request._fbKey}')">✓ تمت المعالجة</button><button class="btn btn-danger btn-sm" onclick="updateStudentRequestStatus('${request._fbKey}','rejected')">رفض</button>`}</footer>
-        </article>`).join('')}</div>`;
-    }
-  }
 }
 
-async function updateLecturerLeaveRequest(requestKey,nextStatus){const request=lecturerLeaveRequestsData.find(item=>item._fbKey===requestKey);if(!request)return showToast('تعذر العثور على الطلب');const adminNote=document.getElementById(`lecturer_leave_note_${requestKey}`)?.value.trim()||'',now=new Date().toISOString(),payload={status:nextStatus,adminNote,reviewedAt:now,reviewedBy:currentUser?.username||currentUser?.id||'admin',leaveRecorded:nextStatus==='approved'||request.leaveRecorded===true,approvedAt:nextStatus==='approved'?now:(request.approvedAt||''),completedAt:nextStatus==='completed'?now:(request.completedAt||'')};try{showLoader(true);await fbRef(`lecturerFollowUps/${requestKey}`).update(payload);Object.assign(request,payload);const original=lecturerFollowUpsData.find(item=>item._fbKey===requestKey);if(original)Object.assign(original,payload);showToast(nextStatus==='approved'?'✅ اعتُمدت الإجازة وسُجلت في سجل المحاضر':nextStatus==='rejected'?'تم رفض الطلب':'تم إنهاء الإجازة');renderAlertsPage()}catch(error){console.error(error);showToast('⚠️ تعذر تحديث الطلب')}finally{showLoader(false)}}
+async function updateLecturerLeaveRequest(requestKey,nextStatus){const request=lecturerLeaveRequestsData.find(item=>item._fbKey===requestKey);if(!request)return showToast('تعذر العثور على الطلب');const adminNote=document.getElementById(`lecturer_leave_note_${requestKey}`)?.value.trim()||'',now=new Date().toISOString(),payload={status:nextStatus,adminNote,reviewedAt:now,reviewedBy:currentUser?.username||currentUser?.id||'admin',leaveRecorded:nextStatus==='approved'||request.leaveRecorded===true,approvedAt:nextStatus==='approved'?now:(request.approvedAt||''),completedAt:nextStatus==='completed'?now:(request.completedAt||'')};try{showLoader(true);await fbRef(`lecturerFollowUps/${requestKey}`).update(payload);Object.assign(request,payload);const original=lecturerFollowUpsData.find(item=>item._fbKey===requestKey);if(original)Object.assign(original,payload);showToast(nextStatus==='approved'?'✅ اعتُمدت الإجازة وسُجلت في سجل المحاضر':({rejected:'تم رفض الطلب',closed:'تم إغلاق الطلب',pending:'أُعيد فتح الطلب'})[nextStatus]||'تم إنهاء الإجازة');renderAlertsPage()}catch(error){console.error(error);showToast('⚠️ تعذر تحديث الطلب')}finally{showLoader(false)}}
 
 function renderCertificateLab(){
   const host=document.getElementById('certificateLabContent'); if(!host) return;
@@ -8647,7 +8289,7 @@ function previewCertificate(){
 async function updateStudentRequestStatus(requestKey, status, options={}){
   const request = studentRequestsData.find(item=>item._fbKey===requestKey);
   if(!request) return showToast('⚠️ لم يتم العثور على الطلب');
-  const nextStatus = ['approved','completed','rejected','awaiting_lecturer_review'].includes(status) ? status : 'pending';
+  const nextStatus = ['approved','completed','rejected','closed','awaiting_lecturer_review'].includes(status) ? status : 'pending';
   if(nextStatus==='awaiting_lecturer_review' && (!request.subjectKey || !subjects.some(subject=>subject._fbKey===request.subjectKey))){
     return showToast('⚠️ لا يمكن إحالة طلب المراجعة لأن المقرر غير محدد أو غير متاح');
   }
@@ -8677,7 +8319,7 @@ async function updateStudentRequestStatus(requestKey, status, options={}){
         const student=students.find(item=>item._fbKey===request.studentKey);
         if(student&&affectedProfessionalExams.length>1){for(const exam of affectedProfessionalExams)await syncStudentExamExceptionToService(student,{...exceptionPayload,subjectKey:exam.key,subjectName:exam.title});}
         else if(student) await syncStudentExamExceptionToService(student,exceptionPayload);
-      }else if(['completed','rejected'].includes(nextStatus)&&currentException.sourceRequestKey===requestKey){
+      }else if(['completed','rejected','closed'].includes(nextStatus)&&currentException.sourceRequestKey===requestKey){
         const reopened={...currentException,active:false,reopenedAt:nextStatus==='completed'?reviewedAt:(currentException.reopenedAt||''),updatedAt:reviewedAt,updatedBy:currentUser?.username||currentUser?.id||'admin'};
         await fbRef('studentExamExceptions/'+request.studentKey).set(reopened);
         examExceptionsData[request.studentKey]=reopened;
@@ -8712,7 +8354,7 @@ function markStudentRequestHandled(requestKey){
   const request=studentRequestsData.find(item=>item._fbKey===requestKey);
   if(!request) return showToast('⚠️ لم يتم العثور على الطلب');
   const note=document.getElementById(getRequestAdminNoteInputId(requestKey))?.value.trim()||'';
-  const message=`سيُغلق الطلب بحالة «تمت معالجة الطلب» دون إحالته للمحاضر أو تنفيذ إجراء آلي.${note?'\nستظهر ملاحظة الإدارة للطالب.':'\nلم تُكتب ملاحظة للطالب، يُفضّل توضيح ما تم.'}\nهل تريدين المتابعة؟`;
+  const message=`سينتهي الطلب بحالة تمت المعالجة.${note?'\nستظهر ملاحظة الإدارة للطالب.':'\nلم تُكتب ملاحظة للطالب، يُفضّل توضيح ما تم.'}\nهل تريدين المتابعة؟`;
   if(!confirm(message)) return;
   return updateStudentRequestStatus(requestKey,'completed',{direct:true});
 }
@@ -8861,8 +8503,8 @@ async function cleanDuplicateStudents(){
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
 <script src="professional-exam-results-ui.js?v=20261104"></script>
-<link rel="stylesheet" href="request-inbox.css?v=20261011-waiting">
-<script src="request-inbox.js?v=20261011-waiting"></script>
+<link rel="stylesheet" href="request-inbox.css?v=20261230">
+<script src="request-inbox.js?v=20261230"></script>
 <link rel="stylesheet" href="lecturer-performance.css?v=20261011">
 <script src="lecturer-performance.js?v=20261015-exam-sync"></script>
 <script src="performance-review.js?v=20261008-survey"></script>
@@ -8889,9 +8531,9 @@ async function cleanDuplicateStudents(){
 <script src="lecturer-survey-model.js?v=20261008-survey"></script>
 <script src="lecturer-survey-ui.js?v=20261008-student-survey"></script>
 <script src="evaluation-dashboard.js?v=20261008-dimensions"></script>
-<script src="admin-roles.js?v=20261229"></script>
-<script src="admin-smart.js?v=20261122-homework-alerts"></script>
-<script src="admin-shell.js?v=20261229"></script>
+<script src="admin-roles.js?v=20261230"></script>
+<script src="admin-smart.js?v=20261230"></script>
+<script src="admin-shell.js?v=20261230"></script>
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
