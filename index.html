@@ -1605,13 +1605,7 @@ async function ensureOctober2026AcademicFoundation(root){
 // ══════════════════════════════════════════════
 
 // حفظ طالب
-async function saveStudentToFirebase(stdIdx, passw){
-  const st = students[stdIdx];
-  // مفتاح ثابت دائماً بناءً على الرقم الطلابي — يمنع التكرار تماماً
-  const fbKey = 'std_' + (st.id||'').replace(/[^a-zA-Z0-9]/g, '_');
-  if(!fbKey || fbKey === 'std_') { console.error('Invalid student ID'); return; }
-  st._fbKey = fbKey;
-
+function studentRecordFields(st){
   const stdData = {
     firstName:st.firstName||'', midName:st.midName||'', lastName:st.lastName||'',
     phone:st.phone||'', email:st.email||'', regDate:st.regDate||'',
@@ -1626,9 +1620,8 @@ async function saveStudentToFirebase(stdIdx, passw){
     operCustomerId:st.operCustomerId||'',
     operOrderId:st.operOrderId||''
   };
-  if(st.financeSnapshot) stdData.financeSnapshot = st.financeSnapshot;
-  if(Array.isArray(st.allowedCourseKeys))stdData.allowedCourseKeys=st.allowedCourseKeys;
-  if(st.homeworkExtensions)stdData.homeworkExtensions=st.homeworkExtensions;
+  stdData.financeSnapshot = st.financeSnapshot||null;
+  stdData.installments = null;
 
   // Save installments
   if(st.installments?.length){
@@ -1640,6 +1633,17 @@ async function saveStudentToFirebase(stdIdx, passw){
       };
     });
   }
+  return stdData;
+}
+// يكتب الحقول التي تغيّرت عن previous فقط، حتى لا يمسح تمديدًا أو تعديلًا حُفظ بعد فتح الصفحة.
+async function saveStudentToFirebase(stdIdx, passw, previous=null){
+  const st = students[stdIdx];
+  // مفتاح ثابت دائماً بناءً على الرقم الطلابي — يمنع التكرار تماماً
+  const fbKey = 'std_' + (st.id||'').replace(/[^a-zA-Z0-9]/g, '_');
+  if(!fbKey || fbKey === 'std_') { console.error('Invalid student ID'); return; }
+  st._fbKey = fbKey;
+  const before = previous ? {...studentRecordFields(previous), planType:previous.planType||''} : null;
+  const changed = Object.entries(studentRecordFields(st)).filter(([field,value])=>!before||JSON.stringify(value)!==JSON.stringify(before[field]));
 
   let authUid='',reusedAuth=false;
   if(passw){
@@ -1647,9 +1651,9 @@ async function saveStudentToFirebase(stdIdx, passw){
     authUid=authResult.uid;
     reusedAuth=authResult.reused;
   }
-  const updates={['students/'+fbKey]:stdData};
+  const updates=Object.fromEntries(changed.map(([field,value])=>[`students/${fbKey}/${field}`,value]));
   if(authUid) updates['users/'+authUid]={name:getStudentFullName(st),username:st.id,role:'student',studentKey:fbKey,accountStatus:SulukeraStudentAccount.status(st),authProvider:'firebase',createdAt:new Date().toISOString()};
-  await firebase.database().ref('/').update(updates);
+  if(Object.keys(updates).length) await firebase.database().ref('/').update(updates);
   return {authUid,reusedAuth};
 }
 
@@ -1727,17 +1731,16 @@ async function deleteStudentFromFirebase(stdIdx){
 }
 
 // حفظ مادة
-async function saveSubjectToFirebase(si){
-  const subj=subjects[si];
+async function saveSubjectToFirebase(si,removedStudentIdxs=[]){
+  const subj=subjects[si],isNew=!subj._fbKey;
   // مفتاح مستقل عن الاسم وموقع المادة في المصفوفة، حتى لا يحدث تصادم بعد الحذف.
-  if(!subj._fbKey){
-    subj._fbKey = 'subj_'+Date.now()+'_'+randomPassword(6);
-  }
+  const subjectKey=subj._fbKey||('subj_'+Date.now()+'_'+randomPassword(6));
   // lecturerUserId يجب أن يكون username دائماً
   const lecId = subj.lecturerUserId||null;
   const lecUser = lecId ? users.find(u=>u.username===lecId||u.id===lecId||u._fbKey===lecId) : null;
   const lecUsername = lecUser?.username || lecId || null;
-  await fbRef('subjects/'+subj._fbKey).set({
+  const updates={};
+  if(isNew) updates['subjects/'+subjectKey]={
     name:subj.name,
     lecturerUserId:lecUsername,
     batch:subj.batch||'',
@@ -1746,20 +1749,26 @@ async function saveSubjectToFirebase(si){
     courseKey:subj.courseKey||'',
     semesterNo:Number(subj.semesterNo)||0,
     eligiblePlans:subj.eligiblePlans||[]
-  });
-  // Save enrollments with deterministic keys (prevents duplicates)
+  };
+  else{
+    // التعديل يمس الاسم والمحاضر فقط؛ التواريخ وإعدادات الرصد وبقية الحقول تبقى كما هي.
+    updates[`subjects/${subjectKey}/name`]=subj.name;
+    updates[`subjects/${subjectKey}/lecturerUserId`]=lecUsername;
+  }
+  // التسجيلات: نضيف الناقص ونحذف من أُزيل صراحةً فقط، ولا نعيد كتابة أي تسجيل قائم.
   const snap=await fbRef('enrollments').get();
-  const updates={};
-  // Remove old enrollments for this subject
-  if(snap.exists()) Object.entries(snap.val()).forEach(([k,e])=>{ if(e.subjectKey===subj._fbKey) updates[`enrollments/${k}`]=null; });
-  // Re-add with deterministic keys
-  const seen = new Set();
-  subj.students.forEach(stdIdx=>{
-    const st=students[stdIdx]; if(!st?._fbKey) return;
-    const enrKey=('enr_'+st._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-    if(!seen.has(enrKey)){ seen.add(enrKey); updates['enrollments/'+enrKey]={studentKey:st._fbKey, subjectKey:subj._fbKey}; }
+  const live=Object.entries(snap.exists()?snap.val():{}).filter(([,e])=>e.subjectKey===subjectKey);
+  const enrolled=new Set(live.map(([,e])=>e.studentKey));
+  (subj.students||[]).forEach(stdIdx=>{
+    const st=students[stdIdx]; if(!st?._fbKey||enrolled.has(st._fbKey)) return;
+    enrolled.add(st._fbKey);
+    const enrKey=('enr_'+st._fbKey+'_'+subjectKey).replace(/[.#$[\]]/g,'_');
+    updates['enrollments/'+enrKey]={studentKey:st._fbKey, subjectKey, sourceType:'manual', status:'active'};
   });
-  if(Object.keys(updates).length>0) await firebase.database().ref('/').update(updates);
+  const removed=new Set(removedStudentIdxs.map(idx=>students[idx]?._fbKey).filter(Boolean));
+  live.forEach(([key,e])=>{ if(removed.has(e.studentKey)) updates['enrollments/'+key]=null; });
+  await firebase.database().ref('/').update(updates);
+  subj._fbKey=subjectKey;
 }
 
 // حذف مادة
@@ -2229,13 +2238,14 @@ async function syncStudentFinanceFromOper(stdIdx){
     });
     const payload=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(payload?.error||'فشلت مزامنة Oper');
+    const previous={...student};
     student.financeMode='oper_linked';
     student.operCustomerId=payload.customerId||student.operCustomerId||'';
     student.operOrderId=payload.orderId||student.operOrderId||'';
     student.financeSnapshot=normalizeFinanceSnapshot(payload);
     student.totalAmount=student.financeSnapshot?.totalAmount||student.totalAmount||0;
     student.installments=normalizeInstallmentsList(student.financeSnapshot?.installments||student.installments||[]);
-    await saveStudentToFirebase(stdIdx, '');
+    await saveStudentToFirebase(stdIdx, '', previous);
     if(document.getElementById('page-student-profile')?.classList.contains('active')) renderStudentProfile(stdIdx);
     renderStudentsTable();
     showToast('✅ تمت مزامنة المالية من Oper');
@@ -3341,13 +3351,14 @@ async function saveSubject() {
   const lecId=document.getElementById('subjectLecturerSelect').value;
   const stdList=Array.from(document.getElementById('subjectStudents').selectedOptions).map(o=>parseInt(o.value));
   if (!name) return showToast('⚠️ أدخل اسم المادة');
+  const removed=editingSubjectIdx>=0?(subjects[editingSubjectIdx].students||[]).filter(idx=>!stdList.includes(idx)):[];
   if (editingSubjectIdx>=0) { subjects[editingSubjectIdx]={...subjects[editingSubjectIdx],name,lecturerUserId:lecId,students:stdList}; }
   else { subjects.push({name,lecturerUserId:lecId,students:stdList}); const si=subjects.length-1; grades[si]={}; stdList.forEach(i=>{grades[si][i]=makeEmptyGrade();}); }
   const si2 = editingSubjectIdx >= 0 ? editingSubjectIdx : subjects.length - 1;
   try {
-    await saveSubjectToFirebase(si2);
+    await saveSubjectToFirebase(si2,removed);
     showToast('✅ تم حفظ المادة');
-  } catch(e){ console.error('Save subject error:',e); showToast('⚠️ حُفظ محلياً فقط'); }
+  } catch(e){ console.error('Save subject error:',e); await loadAllFromFirebase(); showToast('⚠️ لم يتم الحفظ، حاولي مرة أخرى'); }
   closeModal('subjectModal'); renderSubjectsTable();
 }
 async function deleteSubject(si) {
@@ -4192,6 +4203,48 @@ function openStudentModal(si=-1) {
   setStudentModalFinancialOnly(financialOnly);
   document.getElementById('studentModal').classList.add('open');
 }
+async function syncStudentEnrollments(stdIdx,{previous,professionalStudent,chosenSubjs,chosenCrossBatchSubjs,previousCrossBatch}){
+  const student=students[stdIdx],studentKey=student?._fbKey;
+  if(!studentKey) return;
+  const [enrollmentSnap,gradeSnap]=await Promise.all([fbRef('enrollments').get(),fbRef('grades').get()]);
+  const own=snap=>Object.entries(snap.exists()?snap.val():{}).filter(([,item])=>item.studentKey===studentKey);
+  const live=own(enrollmentSnap),graded=new Set(own(gradeSnap).filter(([,g])=>SulukeraAcademicPolicy.hasRecordedGrade(g)).map(([,g])=>g.subjectKey));
+  const subjectOf=key=>subjects.find(s=>s._fbKey===key);
+  const offerings=professionalStudent?[]:subjects.filter(s=>s.courseKey&&sameBatchName(s.batch,student.batch));
+  const planned=offerings.length?offerings.filter(s=>studentEligibleForOffering(student,s)):chosenSubjs.map(si=>subjects[si]).filter(s=>s?._fbKey);
+  const cross=chosenCrossBatchSubjs.map(si=>subjects[si]).filter(s=>s?._fbKey);
+  const wanted=new Set([...planned,...cross].map(s=>s._fbKey));
+  const deselected=new Set(previousCrossBatch.filter(si=>!chosenCrossBatchSubjs.includes(si)).map(si=>subjects[si]?._fbKey));
+  const previousPlan=getExplicitStudentPlan(previous);
+  const moved=!previous||!sameBatchName(previous.batch,student.batch)||previous.program!==student.program||(previousPlan&&previousPlan!==getExplicitStudentPlan(student));
+  const updates={},kept=new Set(),keptCourses=new Set();
+  live.forEach(([key,item])=>{
+    const subjectKey=item.subjectKey;
+    // تسجيل له درجات لا يُحذف أبدًا، والباقي يُحذف فقط عند نقل الطالب أو إزالة المقرر صراحةً.
+    if(graded.has(subjectKey)||wanted.has(subjectKey)||(!moved&&!deselected.has(subjectKey))){
+      kept.add(subjectKey); const course=subjectOf(subjectKey)?.courseKey; if(course) keptCourses.add(course);
+    }else updates['enrollments/'+key]=null;
+  });
+  const add=(subject,sourceType)=>{
+    if(kept.has(subject._fbKey)||(subject.courseKey&&keptCourses.has(subject.courseKey))) return;
+    kept.add(subject._fbKey); if(subject.courseKey) keptCourses.add(subject.courseKey);
+    updates['enrollments/'+('enr_'+studentKey+'_'+subject._fbKey).replace(/[.#$[\]]/g,'_')]={studentKey,subjectKey:subject._fbKey,sourceType,status:'active'};
+  };
+  planned.forEach(subject=>add(subject,'default_plan'));
+  cross.forEach(subject=>add(subject,'manual_cross_batch'));
+  if(Object.keys(updates).length) await firebase.database().ref('/').update(updates);
+  Object.entries(updates).forEach(([path,value])=>{
+    const key=path.slice('enrollments/'.length);
+    enrollmentsData=enrollmentsData.filter(item=>item._fbKey!==key);
+    if(value) enrollmentsData.push({_fbKey:key,...value});
+  });
+  subjects.forEach((subject,si)=>{
+    const has=subject.students.includes(stdIdx),should=kept.has(subject._fbKey);
+    if(has&&!should) subject.students=subject.students.filter(i=>i!==stdIdx);
+    if(!has&&should) subject.students.push(stdIdx);
+    if(should){ grades[si]=grades[si]||{}; grades[si][stdIdx]=grades[si][stdIdx]||makeEmptyGrade(); }
+  });
+}
 async function saveStudent() {
   if(!canEditStudentRecord()) return showToast('⚠️ لا تملكين صلاحية تعديل السجل');
   const financialOnly=isFinanceRole();
@@ -4273,7 +4326,7 @@ async function saveStudent() {
       financeSnapshot:stdData.financeMode==='oper_linked' ? currentStudent.financeSnapshot : null
     };
     try{
-      await saveStudentToFirebase(editingStudentIdx, '');
+      await saveStudentToFirebase(editingStudentIdx, '', currentStudent);
       await saveActivityLog({
         action:'تحديث مالي للطالب',
         targetType:'student_finance',
@@ -4291,6 +4344,8 @@ async function saveStudent() {
     closeModal('studentModal'); renderStudentsTable();
     return;
   }
+  const previousStudent=editingStudentIdx>=0?{...students[editingStudentIdx]}:null;
+  const previousCrossBatch=previousStudent?getSelectedStudentCrossBatchSubjectIdxs(editingStudentIdx):[];
   if (editingStudentIdx>=0) {
     students[editingStudentIdx]={...students[editingStudentIdx],...stdData};
     if (pass) { const u=users.find(u=>u.username===id&&u.role==='student'); if(u){u.password=pass;u.name=fullName;} }
@@ -4304,94 +4359,16 @@ async function saveStudent() {
   const studentActionLabel = editingStudentIdx >= 0 ? 'تعديل سجل طالب' : 'إضافة طالب';
   try {
     // ── Step 1: Save student record to Firebase (once) ──
-    const authResult=await saveStudentToFirebase(idx2, pass);
+    const authResult=await saveStudentToFirebase(idx2, pass, previousStudent);
     if(authResult?.reusedAuth){
       generatedStudentPassword=false;
       showToast('✅ تم ربط حساب الدخول الموجود بسجل المتدرب دون تغيير كلمة المرور');
     }
 
-    // ── Step 2: إعادة بناء تسجيلات الطالب محليًا بشكل نظيف ──
-    subjects.forEach((subject, si)=>{
-      subject.students=(subject.students||[]).filter(i=>i!==idx2);
-      if(grades[si]?.[idx2] && !subject.students.includes(idx2)) delete grades[si][idx2];
-    });
-
-    // ── Step 3: التسجيل من خطة الدفعة حسب الرخصة ──
-    const batchOfferings=professionalStudent?[]:subjects.map((s,i)=>({...s,idx:i})).filter(s=>
-      s.courseKey&&sameBatchName(s.batch,stdData.batch)
-    );
-    const defaultOfferingIdxs = [];
-    if(batchOfferings.length){
-      batchOfferings.forEach(offering=>{
-        const si=offering.idx;
-        const eligible=studentEligibleForOffering(stdData,offering);
-        subjects[si].students=(subjects[si].students||[]).filter(i=>i!==idx2);
-        if(eligible){
-          subjects[si].students.push(idx2);
-          defaultOfferingIdxs.push(si);
-          if(!grades[si]) grades[si]={};
-          if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-        }
-      });
-    } else {
-      // توافق مؤقت مع الهيكل القديم إلى أن تُنشأ خطة الدفعة.
-      chosenSubjs.forEach(si=>{
-        if(!isNaN(si) && subjects[si] && !subjects[si].students.includes(idx2)){
-          subjects[si].students.push(idx2);
-          defaultOfferingIdxs.push(si);
-          if(!grades[si]) grades[si]={};
-          if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-        }
-      });
-    }
-    const registeredCourseKeys=new Set(defaultOfferingIdxs.map(si=>subjects[si].courseKey).filter(Boolean));
-    const crossBatchOfferingIdxs = chosenCrossBatchSubjs.filter(si=>{
-      const subject=subjects[si];if(isNaN(si)||!subject)return false;
-      if(subject.courseKey&&registeredCourseKeys.has(subject.courseKey))return false;
-      if(subject.courseKey)registeredCourseKeys.add(subject.courseKey);return true;
-    });
-    crossBatchOfferingIdxs.forEach(si=>{
-      if(!subjects[si].students.includes(idx2)) subjects[si].students.push(idx2);
-      if(!grades[si]) grades[si]={};
-      if(!grades[si][idx2]) grades[si][idx2]=makeEmptyGrade();
-    });
-
-    // ── Step 4: Save enrollments with deterministic keys ──
-    const st_ref = students[idx2];
-    if(st_ref?._fbKey){
-      const enrollUpdates={};
-      // Delete old enrollments for this student
-      const existSnap = await fbRef('enrollments').get();
-      if(existSnap.exists()){
-        Object.entries(existSnap.val()).forEach(([k,e])=>{
-          if(e.studentKey===st_ref._fbKey) enrollUpdates['enrollments/'+k]=null;
-        });
-      }
-      // Add new enrollments — key = enr_studentFbKey_subjectFbKey (deterministic)
-      const seen = new Set();
-      defaultOfferingIdxs.forEach(si=>{
-        const subj = subjects[si];
-        if(!subj?._fbKey) return;
-        const enrKey = ('enr_'+st_ref._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-        if(!seen.has(enrKey)){
-          seen.add(enrKey);
-          enrollUpdates['enrollments/'+enrKey] = {studentKey:st_ref._fbKey, subjectKey:subj._fbKey, sourceType:'default_plan', status:'active'};
-        }
-      });
-      crossBatchOfferingIdxs.forEach(si=>{
-        const subj = subjects[si];
-        if(!subj._fbKey) return;
-        const enrKey = ('enr_'+st_ref._fbKey+'_'+subj._fbKey).replace(/[.#$[\]]/g,'_');
-        if(!seen.has(enrKey)){
-          seen.add(enrKey);
-          enrollUpdates['enrollments/'+enrKey] = {studentKey:st_ref._fbKey, subjectKey:subj._fbKey, sourceType:'manual_cross_batch', status:'active'};
-        }
-      });
-      if(Object.keys(enrollUpdates).length>0)
-        await firebase.database().ref('/').update(enrollUpdates);
-    }
+    // ── Step 2: تسجيلات الطالب — نضيف الناقص ولا نمس ما له درجات ──
+    await syncStudentEnrollments(idx2,{previous:previousStudent,professionalStudent,chosenSubjs,chosenCrossBatchSubjs,previousCrossBatch});
     if(professionalStudent){
-      const studentKey=students[idx2]._fbKey,currentProfessional=professionalEnrollmentsData?.[studentKey]?.[PROFESSIONAL_PROGRAM_ID]||{},record={...currentProfessional,status:'active',selectedTracks:currentProfessional.selectedTracks||{track_1:true,track_2:false,track_3:false},enrolledAt:currentProfessional.enrolledAt||new Date().toISOString(),enrolledBy:currentProfessional.enrolledBy||currentUser.username||'admin',updatedAt:new Date().toISOString(),updatedBy:currentUser.username||'admin'};
+      const studentKey=students[idx2]._fbKey,currentProfessional=(await fbRef(`professionalEnrollments/${studentKey}/${PROFESSIONAL_PROGRAM_ID}`).get()).val()||{},record={...currentProfessional,status:'active',selectedTracks:currentProfessional.selectedTracks||{track_1:true,track_2:false,track_3:false},enrolledAt:currentProfessional.enrolledAt||new Date().toISOString(),enrolledBy:currentProfessional.enrolledBy||currentUser.username||'admin',updatedAt:new Date().toISOString(),updatedBy:currentUser.username||'admin'};
       await fbRef(`professionalEnrollments/${studentKey}/${PROFESSIONAL_PROGRAM_ID}`).set(record);
       professionalEnrollmentsData[studentKey]=professionalEnrollmentsData[studentKey]||{};
       professionalEnrollmentsData[studentKey][PROFESSIONAL_PROGRAM_ID]=record;
