@@ -3,9 +3,9 @@
 (function(root){
   const PROFILES={full:'إدارة كاملة',assistant:'مساعد إداري',executive:'اطلاع فقط (المدير التنفيذي)'};
   // Pages the administrative assistant can open. Edit this list to widen or narrow her access.
-  const ASSISTANT_PAGES=['dashboard','alerts','academicadvisor','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','attendance','discussionreview','professionalstudents','professionalprogress'];
+  const ASSISTANT_PAGES=['dashboard','alerts','productivity','students','student-profile','cards','studentpreview','schedule','exams','coursework','attendance','discussionreview','professionalstudents','professionalprogress'];
   const EXECUTIVE_PAGES=['dashboard'];
-  const RESOLVED=['completed','rejected','issued'];
+  const RESOLVED=['completed','rejected','issued','closed'];
   const FOLLOW_UP_TYPES=['exam_postponement','postpone','leave'];
   const DAY_NAMES=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
   const esc=value=>typeof escapeHtml==='function'?escapeHtml(value):String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -148,7 +148,6 @@
     const requests=(V(()=>studentRequestsData)||[]).filter(requestIsOpen).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
     const mine=requests.filter(request=>request.assignedTo===me),unassigned=requests.filter(request=>!request.assignedTo);
     const incomplete=incompleteStudents();
-    const cases=(V(()=>advisorCasesData)||[]).filter(item=>['review','follow_up','urgent'].includes(item.status));
     const month=monthKey(),missingHours=typeof lecturerHoursRows==='function'?lecturerHoursRows(month).filter(row=>!row.recorded):[];
     const doneToday=(V(()=>activityLogsData)||[]).filter(item=>item.actorUsername===me&&dayOf(item.createdAt)===today).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     const {slots,exams}=todayContext();
@@ -160,13 +159,12 @@
       <header class="ar-hero"><div class="ar-hero-text"><div class="ar-hero-date">${esc(new Intl.DateTimeFormat('ar-SA-u-nu-latn',{weekday:'long',day:'numeric',month:'long',calendar:'gregory',timeZone:'Asia/Riyadh'}).format(new Date()))}</div><h2 class="ar-hero-title">${greeting()} يا ${esc(firstName)}</h2><p class="ar-hero-line">${mine.length?`عندك ${mine.length} ${mine.length===1?'طلب مسند':'طلبات مسندة'} اليوم${doneToday.length?`، وأنجزتِ ${doneToday.length} حتى الآن`:''}. خطوة خطوة.`:doneToday.length?`أنجزتِ ${doneToday.length} ${doneToday.length===1?'إجراء':'إجراءات'} اليوم، ولا توجد طلبات مسندة متبقية.`:'لا توجد طلبات مسندة إليكِ الآن. ابدئي ببطاقات الطلاب الناقصة.'}</p>${mine.length+doneToday.length?`<div class="ar-hero-progress"><div class="ar-hero-bar"><span style="width:${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}%"></span></div><span>${Math.round(doneToday.length/(doneToday.length+mine.length)*100)}% من مهام اليوم</span></div>`:''}</div><div class="ar-hero-art" aria-hidden="true"><i></i><i></i><i></i></div></header>
       <section class="ar-kpis">${kpi('مسندة إليكِ',mine.length,mine.length?'طلبات مفتوحة':'لا توجد طلبات مسندة','blue','inbox',"navTo('alerts',null)")}${kpi('طلبات غير مسندة',unassigned.length,'بانتظار قرار الإدارة','amber','user',"navTo('alerts',null)")}${kpi('بطاقات ناقصة',incomplete.length,'طلاب نشطون ببيانات ناقصة','violet','card',"navTo('students',null)")}${kpi('أنجزتِها اليوم',doneToday.length,'إجراءات مسجلة باسمك','green','check')}${kpi('اليوم',slots.length+exams.length,`${slots.length} محاضرة · ${exams.length} اختبار مفتوح`,'teal','calendar')}</section>
       <section class="ar-grid">
-        ${sectionOpen('blue','inbox',`الطلبات المسندة إليكِ`)}<div class="ops-card-note">الأقدم أولًا · تُغلق من صفحة الطلبات والتنبيهات</div></div></div>${mine.length?mine.map(requestRow).join(''):'<div class="ops-empty">لا توجد طلبات مسندة إليكِ حاليًا.</div>'}${unassigned.length?`<div class="ar-note">يوجد ${unassigned.length} طلب غير مسند بانتظار قرار الإدارة.</div>`:''}</section>
+        ${sectionOpen('blue','inbox',`الطلبات المسندة إليكِ`)}<div class="ops-card-note">الأقدم أولًا · تُغلق من صفحة المرشد الأكاديمي</div></div></div>${mine.length?mine.map(requestRow).join(''):'<div class="ops-empty">لا توجد طلبات مسندة إليكِ حاليًا.</div>'}${unassigned.length?`<div class="ar-note">يوجد ${unassigned.length} طلب غير مسند بانتظار قرار الإدارة.</div>`:''}</section>
         ${todayCard()}
       </section>
       <section class="ar-grid">
         ${sectionOpen('violet','card',`بطاقات طلاب ناقصة البيانات`)}<div class="ops-card-note">افتحي سجل الطالب وأكملي الحقول الناقصة</div></div><span class="ar-pill ar-neutral">${incomplete.length}</span></div>${incomplete.length?incomplete.slice(0,10).map(item=>`<div class="ar-row"><span class="ar-grow"><strong>${esc(typeof getStudentFullName==='function'?getStudentFullName(item.student):item.student.name||'—')}</strong><small>${esc(item.student.batch||'بلا دفعة')} · ينقص: ${esc(missingFields(item.student))}</small></span><button class="btn btn-sm" onclick="openStudentProfile(${item.index})">فتح السجل</button></div>`).join('')+(incomplete.length>10?`<div class="ar-note">و${incomplete.length-10} بطاقات أخرى في قائمة الطلاب.</div>`:''):'<div class="ops-empty">جميع بطاقات الطلاب النشطين مكتملة.</div>'}</section>
         <div class="ar-stack">
-          ${sectionOpen('rose','compass',`حالات المرشد الأكاديمي`)}<div class="ops-card-note">حالات بحاجة متابعة</div></div><button class="btn btn-sm" onclick="navTo('academicadvisor',null)">فتح</button></div><div class="ar-big">${cases.length}</div></section>
           ${sectionOpen('amber','clock',`ساعات ${esc(monthLabel(month))} بانتظار الإدخال`)}<div class="ops-card-note">محاضرون لم تُسجل لهم ساعات بعد · ساعات Zoom تُحسب تلقائيًا</div></div><button class="btn btn-sm" onclick="navTo('productivity',null)">إدخال الساعات</button></div>${missingHours.length?missingHours.map(row=>`<div class="ar-row"><span class="ar-grow">${esc(row.name)}</span></div>`).join(''):'<div class="ops-empty">جميع المحاضرين لديهم ساعات مسجلة هذا الشهر.</div>'}</section>
         </div>
       </section>
