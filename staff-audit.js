@@ -1,5 +1,6 @@
 /* Independent staff identities, atomic Firebase write receipts, and live activity view. */
 (() => {
+ const start = () => {
   const db = firebase.database();
   const proto = Object.getPrototypeOf(db.ref());
   const original = Object.fromEntries(['set','update','remove','transaction'].map(k => [k, proto[k]]));
@@ -60,8 +61,15 @@
     const changes = method==='update' ? Object.fromEntries(Object.entries(value).map(([k,v]) => [[path,k].filter(Boolean).join('/'),v])) : {[path]:method==='remove'?null:value};
     const auditKey = 'act_'+Date.now()+'_'+db.ref('staffActivityLogs').push().key;
     changes['staffActivityLogs/'+auditKey] = receipt(identity,paths,value,method);
-    // Data and its receipt are accepted or rejected together by Firebase.
-    return original.update.call(db.ref(),changes,callback);
+    // Data and its receipt go together. If only the receipt is refused, the work itself must still be saved.
+    const saved = original.update.call(db.ref(),changes).catch(async error => {
+      if(error?.code !== 'PERMISSION_DENIED') throw error;
+      const result = await (method==='remove' ? original.remove.call(ref) : original[method].call(ref,value));
+      console.error('Staff activity receipt refused:',error); showToast('تم الحفظ لكن تعذر تسجيل النشاط؛ يرجى إبلاغ الإدارة.');
+      return result;
+    });
+    if(callback) saved.then(() => callback(null),callback);
+    return saved;
   }
   proto.set = function(value, callback) { return write(this,'set',value,callback); };
   proto.update = function(value, callback) { return write(this,'update',value,callback); };
@@ -72,7 +80,7 @@
     const pending=original.transaction.call(this,update,undefined,applyLocally).then(async result => {
       if(result.committed) {
         try { await original.set.call(db.ref('staffActivityLogs/act_'+Date.now()+'_'+db.ref('staffActivityLogs').push().key),receipt(identity,[path],result.snapshot.val(),'transaction')); }
-        catch(error) { showToast('تم التعديل لكن تعذر تسجيل النشاط؛ يرجى إبلاغ الإدارة.'); throw error; }
+        catch(error) { showToast('تم التعديل لكن تعذر تسجيل النشاط؛ يرجى إبلاغ الإدارة.'); console.error('Staff activity receipt refused:',error); }
       }
       return result;
     });
@@ -106,4 +114,7 @@
   doLogout=async function(...args) { if(subscription){subscription.ref.off('value',subscription.handler);subscription=null;} actorFilter='';search='';return logout(...args); };
   const alerts=renderAlertsPage;
   renderAlertsPage=function(...args) { const result=alerts(...args);render();return result; };
+ };
+ // The page connects to Firebase on load, after this file has been read.
+ if(firebase.apps?.length===0) addEventListener('load',start); else start();
 })();
