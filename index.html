@@ -1351,7 +1351,7 @@ async function loadAllFromFirebase(){
         id:key, name:p.name,
         tracks: p.tracks ? Object.entries(p.tracks).map(([tk,t])=>({
           id:tk, name:t.name,
-          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024})) : []
+          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024,startDate:b.startDate||''})) : []
         })) : []
       }));
     }
@@ -1766,7 +1766,7 @@ async function saveProgramsToFirebase(){
       data[pKey].tracks[tKey]={name:t.name, batches:{}};
       t.batches.forEach(b=>{
         const bKey=b.id||'b_'+Date.now();
-        data[pKey].tracks[tKey].batches[bKey]={name:b.name,year:b.year||2024};
+        data[pKey].tracks[tKey].batches[bKey]={name:b.name,year:b.year||2024,startDate:b.startDate||null};
       });
     });
   });
@@ -2067,6 +2067,7 @@ function normalizeFinanceSnapshot(snapshot){
     track:snapshot.track||'',
     batch:snapshot.batch||snapshot.cohortLabel||'',
     paymentPlan:snapshot.paymentPlan||'',
+    clearanceStatus:snapshot.clearanceStatus||'',
     orderStatus:snapshot.orderStatus||snapshot.status||'',
     financeReviewStatus:snapshot.financeReviewStatus||'',
     paymentBehavior:snapshot.paymentBehavior||null,
@@ -4177,79 +4178,17 @@ function openStudentProfile(stdIdx) {
   document.getElementById('page-student-profile').classList.add('active');
   document.getElementById('pageTitle').textContent='سجل الطالب';
   document.getElementById('btnBack').style.display='flex';
-  document.getElementById('topbarActions').innerHTML=`
-    <button class="btn btn-sm" onclick="openStudentModal(${stdIdx})">✏️ تعديل</button>
-    <button class="btn btn-sm" onclick="changeStudentPassword(${stdIdx})">🔐 كلمة المرور</button>
-    <button class="btn btn-primary btn-sm" onclick="openGradeReportModal(${stdIdx})">📄 كشف الدرجات</button>`;
-  document.getElementById('topbarActions').innerHTML=`
-    ${canEditStudentRecord()?`<button class="btn btn-sm" onclick="openStudentModal(${stdIdx})">${isFinanceRole()?'💰 تحديث المالية':'✏️ تعديل'}</button>`:''}
-    ${canManageAcademicAdmin()?`<button class="btn btn-sm" onclick="changeStudentPassword(${stdIdx})">🔐 كلمة المرور</button><button class="btn btn-sm" onclick="openStudentStatusModal(${stdIdx})">حالة الحساب</button>`:''}
-    ${canManageAcademicAdmin()?`<button class="btn btn-success btn-sm" onclick="openStudentGradesPanel(${stdIdx})">📊 تعديل الدرجات</button>`:''}
-    <button class="btn btn-primary btn-sm" onclick="openGradeReportModal(${stdIdx})">📄 كشف الدرجات</button>`;
+  document.getElementById('topbarActions').innerHTML='';
   renderStudentProfile(stdIdx);
 }
 function openStudentGradesPanel(stdIdx){
   if(!students[stdIdx]) return showToast('⚠️ تعذر العثور على الطالب');
   if(!document.getElementById('page-student-profile')?.classList.contains('active')) openStudentProfile(stdIdx);
-  const gradesTab=[...document.querySelectorAll('#page-student-profile .profile-tab')].find(tab=>tab.getAttribute('onclick')?.includes("'grades'"));
-  if(gradesTab) switchProfileTab('grades',gradesTab);
+  showStudentFilePlan();
 }
 function getCanonicalStudentSubjects(stdIdx){
   const registered=subjects.map((s,si)=>({...s,idx:si})).filter(s=>s.students.includes(stdIdx));
   return SulukeraAcademicPolicy.canonicalSubjects(students[stdIdx],registered,subject=>grades[subject.idx]?.[stdIdx],subjects);
-}
-function renderStudentAcademicProgressSheet(stdIdx, st, mySubjs){
-  mySubjs=SulukeraAcademicPolicy.canonicalSubjects(st,mySubjs,subject=>grades[subject.idx]?.[stdIdx],subjects);
-  const rows=mySubjs.map((subject,order)=>{
-    const grade=grades[subject.idx]?.[stdIdx]||null;
-    const total=grade?calcTotal(grade):0;
-    const result=getStudentCourseResultMeta(grade);
-    return {
-      order:order+1,
-      subject,
-      grade,
-      total,
-      letter:grade&&isExamEntered(grade)?getGrade(total):'—',
-      lecturerName:getLecturerName(subject.lecturerUserId),
-      result
-    };
-  });
-  const completedCount=rows.filter(row=>row.result.label==='اجتياز').length;
-  const strugglingCount=rows.filter(row=>row.result.label==='تعثر').length;
-  const pendingCount=rows.filter(row=>row.result.label==='لم تُرصد').length;
-  return `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
-      <div class="stat" style="margin:0"><div class="stat-icon">📚</div><div class="stat-label">إجمالي المقررات</div><div class="stat-value" style="font-size:24px">${rows.length}</div><div class="stat-sub">في السجل الأكاديمي</div></div>
-      <div class="stat" style="margin:0"><div class="stat-icon">✅</div><div class="stat-label">مقررات مجتازة</div><div class="stat-value" style="font-size:24px;color:var(--success)">${completedCount}</div><div class="stat-sub">بعد اعتماد الدرجة</div></div>
-      <div class="stat" style="margin:0"><div class="stat-icon">⚠️</div><div class="stat-label">مقررات متعثرة</div><div class="stat-value" style="font-size:24px;color:var(--danger)">${strugglingCount}</div><div class="stat-sub">تحتاج متابعة</div></div>
-      <div class="stat" style="margin:0"><div class="stat-icon">🕓</div><div class="stat-label">قيد الرصد</div><div class="stat-value" style="font-size:24px;color:var(--warning)">${pendingCount}</div><div class="stat-sub">لم تعتمد نهائيًا بعد</div></div>
-    </div>
-    <div class="card card-accent" style="margin-top:0">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div class="card-title" style="margin-bottom:0;border:none;padding-bottom:0">سجل التقدم الأكاديمي</div>
-        <div style="font-size:11px;color:var(--text-muted)">كل مقرر مع الدرجة النهائية وحالة الاجتياز أو التعثر</div>
-      </div>
-      <div class="table-wrap" style="margin-top:14px;">
-        <table>
-          <thead><tr><th>#</th><th>المقرر</th><th>مقدم المقرر</th><th>الدرجة النهائية</th><th>التقدير</th><th>الحالة</th><th>نوع التسجيل</th><th>إجراء</th></tr></thead>
-          <tbody>${rows.map(row=>`
-            <tr>
-              <td class="mono">${row.order}</td>
-              <td><strong>${row.subject.name}</strong><div style="font-size:11px;color:var(--text-muted);margin-top:4px">${row.subject.batch||st.batch||'—'}${row.subject.semesterNo?` · الفصل ${row.subject.semesterNo}`:''}</div></td>
-              <td>${row.lecturerName||'—'}</td>
-              <td><strong style="font-size:16px;color:${row.result.label==='تعثر'?'var(--danger)':'var(--primary-dark)'}">${row.grade&&isExamEntered(row.grade)?row.total:'—'}</strong>${row.grade&&isExamEntered(row.grade)?'<span style="font-size:11px;color:var(--text-muted)"> / 100</span>':''}</td>
-              <td><span class="badge ${row.letter==='—'?'badge-student':'badge-'+row.letter}">${row.letter}</span></td>
-              <td><span class="badge ${row.result.className}">${row.result.label}</span></td>
-              <td><span class="badge ${row.subject._duplicateGradeReview?'badge-warn':row.subject._withinPlan?'badge-student':'badge-admin'}">${row.subject._duplicateGradeReview?'درجات متعددة تحتاج مراجعة':row.subject._withinPlan?'ضمن الخطة':'استثنائي بين الدفعات'}</span></td>
-              <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${canManageAcademicAdmin()||currentUser?.role==='lecturer'?`<button class="btn btn-sm" onclick="openStudentGradeEditor(${stdIdx},${row.subject.idx})">تعديل الدرجة</button>`:''}
-                <button class="btn btn-sm btn-primary" onclick="openGradeReportModal(${stdIdx})">كشف الدرجات</button>
-              </td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
 }
 function renderStudentAdminSheetLegacy(stdIdx, st){
   const sheet=getStudentAdminSheet(st?._fbKey) || {};
@@ -4547,123 +4486,6 @@ async function saveStudentGradeFromProfile(){
     console.error('saveStudentGradeFromProfile error:',e);
     showToast('تعذر حفظ الدرجة');
   }
-}
-function renderStudentProfile(stdIdx) {
-  const st=students[stdIdx];
-  const mySubjs=getCanonicalStudentSubjects(stdIdx);
-  const enrollmentRecords=getStudentEnrollmentRecords(stdIdx);
-  const crossBatchRecords=enrollmentRecords.filter(record=>mySubjs.some(s=>s._fbKey===record.subject?._fbKey&&!s._withinPlan));
-  const tots=mySubjs.map(s=>grades[s.idx]?.[stdIdx]?calcTotal(grades[s.idx][stdIdx]):0);
-  const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
-  const gradeRows=mySubjs.map(s=>grades[s.idx]?.[stdIdx]).filter(Boolean);
-  const hasFail=gradeRows.some(isFailingGrade);
-  const packageName=getStudentPackageDisplayName(st);
-  const financialState=getStudentFinancialState(st);
-  const remaining=financialState.remainingAmount;
-  const lecturerFollowUps=mySubjs.map(subj=>({subject:subj,record:getLecturerFollowUp(st?._fbKey, subj?._fbKey)})).filter(item=>item.record);
-  const studentActivity=getStudentActivityLogs(st?._fbKey, 10);
-  document.getElementById('studentProfileContent').innerHTML=`
-    <div class="student-profile-header">
-      <div class="student-avatar">${(st.firstName||'ØŸ')[0]}</div>
-      <div style="flex:1">
-        <div style="font-size:20px;font-weight:800">${getStudentFullName(st)}</div>
-        <div style="font-size:12px;color:var(--neon);margin-top:3px">${st.id} · ${st.program||'—'} · ${st.batch||'—'}</div>
-        <div style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap">
-          ${studentAccountBadge(st)}
-          <span class="badge ${hasFail?'badge-fail':'badge-pass'}">${hasFail?'⚠️ تعثر أكاديمي':'✓ وضع أكاديمي جيد'}</span>
-          ${packageName?`<span class="badge badge-student">${packageName}</span>`:''}
-          ${remaining>0?`<span class="badge badge-warn">💰 متبقي: ${remaining.toLocaleString()} ر.س</span>`:'<span class="badge badge-pass">✓ مسدد بالكامل</span>'}
-        </div>
-      </div>
-      <div style="text-align:center">
-        <div style="font-size:42px;font-weight:900;color:${avg>=70?'#55D7FF':'#ff7070'}">${avg}</div>
-        <div style="font-size:11px;color:rgba(255,255,255,0.6)">المتوسط / 100</div>
-      </div>
-    </div>
-    <div style="display:flex;gap:6px;margin-bottom:1rem;flex-wrap:wrap;">
-      <div class="profile-tab active" onclick="switchProfileTab('personal',this)">👤 شخصية</div>
-      <div class="profile-tab" onclick="switchProfileTab('academic',this)">🎓 أكاديمية</div>
-      <div class="profile-tab" onclick="switchProfileTab('grades',this)">📊 درجات</div>
-      <div class="profile-tab" onclick="switchProfileTab('financial',this)">💰 مالية</div>
-      ${(canManageAcademicAdmin()||canManageFinancials())?`<div class="profile-tab" onclick="switchProfileTab('administrative',this)">🗂️ إدارية</div>`:''}
-    </div>
-    <div class="profile-panel active" id="panel-personal">
-      <div class="card card-accent"><div class="card-title">👤 البيانات الشخصية</div>
-        <div class="info-grid">
-          <div class="info-item"><div class="info-item-label">الاسم الأول</div><div class="info-item-value">${st.firstName||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">اسم الأب</div><div class="info-item-value">${st.midName||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">اسم العائلة</div><div class="info-item-value">${st.lastName||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">رقم الجوال</div><div class="info-item-value mono">${st.phone||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">البريد الإلكتروني</div><div class="info-item-value">${st.email||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">تاريخ التسجيل</div><div class="info-item-value">${st.regDate||'—'}</div></div>
-        </div>
-        ${st.notes?`<div style="margin-top:1rem;padding:10px 14px;background:var(--warning-light);border-radius:var(--radius);font-size:12px;color:var(--warning)"><strong>📝</strong> ${st.notes}</div>`:''}
-      </div>
-    </div>
-    <div class="profile-panel" id="panel-academic">
-      <div class="card card-accent"><div class="card-title">🎓 البيانات الأكاديمية</div>
-        <div class="info-grid">
-          <div class="info-item"><div class="info-item-label">الرقم الطلابي</div><div class="info-item-value mono">${st.id}</div></div>
-          <div class="info-item"><div class="info-item-label">البرنامج</div><div class="info-item-value">${st.program||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">المسار</div><div class="info-item-value">${st.track||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">الدفعة</div><div class="info-item-value">${st.batch||'—'}</div></div>
-          <div class="info-item"><div class="info-item-label">الرخصة الأكاديمية</div><div class="info-item-value">${st.planType||inferPlanType(st.pkg)}</div></div>
-          ${packageName?`<div class="info-item"><div class="info-item-label">الباقة</div><div class="info-item-value">${packageName}</div></div>`:''}
-          <div class="info-item"><div class="info-item-label">المقررات</div><div class="info-item-value">${mySubjs.length}</div></div>
-        </div>
-        <div style="margin-top:1rem">${renderStudentAcademicProgressSheet(stdIdx, st, mySubjs)}</div>
-        <div style="margin-top:1rem">${mySubjs.map((s,i)=>`
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--bg);border-radius:8px;margin-bottom:6px">
-            <div><strong>${s.name}</strong><div style="font-size:11px;color:var(--text-muted)">${getLecturerName(s.lecturerUserId)}</div></div>
-            <div><span style="font-size:20px;font-weight:800;color:${tots[i]>=settings.gradeFail?'var(--primary)':'#c0392b'}">${tots[i]}</span>
-            <span class="badge badge-${getGrade(tots[i])}" style="margin-right:6px">${getGrade(tots[i])}</span></div>
-          </div>`).join('')}
-        </div>
-        <div style="margin-top:1rem;padding:12px 14px;background:var(--bg);border-radius:var(--radius)">
-          <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px">🧾 التسجيلات الاستثنائية بين الدفعات</div>
-          ${crossBatchRecords.length ? crossBatchRecords.map(record=>`
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:white;border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
-              <div><strong>${record.subject?.name||'—'}</strong><div style="font-size:11px;color:var(--text-muted)">دفعة الطرح: ${record.subject?.batch||'—'} · ${record.sourceType==='manual_cross_batch'?'تسجيل استثنائي':'تسجيل مخصص'}</div></div>
-              <span class="badge badge-warn">${record.status==='active'?'نشط':record.status||'نشط'}</span>
-            </div>`).join('') : '<div style="font-size:11px;color:var(--text-muted)">لا توجد تسجيلات استثنائية لهذا الطالب.</div>'}
-        </div>
-        ${(lecturerFollowUps.length && currentUser?.role!=='student') ? `
-        <div style="margin-top:1rem;padding:12px 14px;background:#eef6ff;border:1px solid rgba(13,64,252,0.12);border-radius:var(--radius)">
-          <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px">🧭 متابعة المحاضرين داخل المقررات</div>
-          ${lecturerFollowUps.map(item=>`
-            <div style="padding:10px 12px;background:white;border:1px solid var(--border);border-radius:8px;margin-bottom:8px">
-              <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
-                <strong>${item.subject.name}</strong>
-                <span class="badge ${getLecturerStatusMeta(item.record.status).className}">${getLecturerStatusMeta(item.record.status).label}</span>
-              </div>
-              ${item.record.lecturerNote?`<div style="font-size:12px;color:var(--text);margin-top:8px">ملاحظة المحاضر: ${escapeHtml(item.record.lecturerNote)}</div>`:''}
-              ${item.record.adminMessage?`<div style="font-size:11px;color:var(--text-muted);margin-top:6px">رسالة مرفوعة للإدارة: ${escapeHtml(item.record.adminMessage)}</div>`:''}
-            </div>`).join('')}
-        </div>`:''}
-        ${(studentActivity.length && currentUser?.role!=='student') ? `
-        <div style="margin-top:1rem;padding:12px 14px;background:#fafbfd;border:1px solid var(--border);border-radius:var(--radius)">
-          <div style="font-size:12px;font-weight:700;color:var(--primary-dark);margin-bottom:8px">🕘 آخر التعديلات على الطالب</div>
-          ${studentActivity.map(item=>`
-            <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)">
-              <div>
-                <div style="font-size:12px;font-weight:700">${escapeHtml(item.action)}${item.targetLabel?` — ${escapeHtml(item.targetLabel)}`:''}</div>
-                <div style="font-size:11px;color:var(--text-muted);margin-top:3px">${escapeHtml(item.details||'—')}</div>
-                <div style="font-size:10px;color:var(--text-muted);margin-top:4px">${escapeHtml(item.actorName)} · ${getActivityRoleLabel(item.actorRole)}</div>
-              </div>
-              <div style="font-size:10px;color:var(--text-muted);white-space:nowrap">${item.createdAt ? new Date(item.createdAt).toLocaleDateString('ar-SA') : '—'}</div>
-            </div>`).join('')}
-        </div>`:''}
-      </div>
-    </div>
-    <div class="profile-panel" id="panel-grades">
-      ${renderProfileGrades(stdIdx, mySubjs)}
-    </div>
-    <div class="profile-panel" id="panel-financial">
-      ${renderFinancialPanel(st,{title:'💰 البيانات المالية'})}
-    </div>
-    ${(canManageAcademicAdmin()||canManageFinancials())?`<div class="profile-panel" id="panel-administrative">
-      ${renderStudentAdminSheet(stdIdx, st)}
-    </div>`:''}`;
 }
 function renderProfileGrades(stdIdx, mySubjs) {
   if (!mySubjs.length) return '<div class="alert alert-warn">لا توجد مقررات</div>';
@@ -6068,7 +5890,8 @@ function renderBatchesList() {
   const [pi,ti]=val.split('_').map(Number); const track=programsData[pi].tracks[ti];
   list.innerHTML=track.batches.length?track.batches.map((b,bi)=>`
     <div class="mgmt-item"><div><div class="mgmt-item-label">👥 دفعة ${b.name}</div>
-      <div class="mgmt-item-sub">السنة: ${b.year}</div></div>
+      <div class="mgmt-item-sub">السنة: ${b.year}</div>
+      <label class="mgmt-item-sub">تاريخ البدء <input type="date" value="${escapeHtml(b.startDate||'')}" onchange="saveCohortStartDate(${pi},${ti},${bi},this)"></label></div>
       <button class="btn btn-danger btn-xs" onclick="deleteBatch(${pi},${ti},${bi})">🗑️</button>
     </div>`).join(''):'<div class="alert alert-warn">لا يوجد دفعات</div>';
 }
@@ -6096,6 +5919,17 @@ async function addBatch() {
   populateBatchFilterDropdown();
   populateSemesterBatchSelect();
   showToast('✓ تم إضافة الدفعة');
+}
+// The start date belongs to the cohort, so every track carrying the same cohort name gets it.
+async function saveCohortStartDate(pi,ti,bi,input){
+  const name=programsData[pi].tracks[ti].batches[bi].name,same=programsData.flatMap(p=>p.tracks).flatMap(t=>t.batches).filter(b=>sameBatchName(b.name,name)),previous=same.map(b=>b.startDate);
+  same.forEach(b=>{b.startDate=input.value;});
+  try{await saveProgramsToFirebase();showToast('✓ تم حفظ تاريخ بدء الدفعة '+name);}
+  catch(e){console.error('Cohort start date error:',e);same.forEach((b,i)=>{b.startDate=previous[i];});input.value=previous[same.indexOf(programsData[pi].tracks[ti].batches[bi])]||'';showToast('⚠️ تعذر حفظ التاريخ');}
+}
+function openCohortDates(batch){
+  navTo('programs',null);switchMgmt('batches',document.querySelector('#mgmtTabs [onclick*="batches"]'));
+  programsData.some((p,pi)=>p.tracks.some((t,ti)=>t.batches.some(b=>sameBatchName(b.name,batch))&&(document.getElementById('batchTrackFilter').value=`${pi}_${ti}`)));renderBatchesList();
 }
 async function deleteBatch(pi,ti,bi) {
   if (!confirm('حذف الدفعة؟')) return;
@@ -8502,6 +8336,8 @@ async function cleanDuplicateStudents(){
 <script src="performance.js?v=20261006-meetings"></script>
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
+<link rel="stylesheet" href="student-file.css?v=20261231">
+<script src="student-file.js?v=20261231"></script>
 <script src="professional-exam-results-ui.js?v=20261104"></script>
 <link rel="stylesheet" href="request-inbox.css?v=20261230">
 <script src="request-inbox.js?v=20261230"></script>
@@ -8537,7 +8373,7 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
-<script src="graduates.js?v=20261224"></script>
+<script src="graduates.js?v=20261231"></script>
 <script src="graduation-project-ui.js?v=20261224-projects"></script>
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-workspace">
 <script src="graduation-project-admin.js?v=20261224-projects"></script>
