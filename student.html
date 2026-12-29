@@ -8,7 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="academic-policy.js?v=20261213-project-scope"></script>
-<script src="grade-result-policy.js?v=20261015-record-preservation"></script>
+<script src="grade-result-policy.js?v=20261229-completed-average"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
@@ -636,7 +636,7 @@ function getGrade(t){
   return t>=settings.gradeA?'A':t>=settings.gradeB?'B':t>=settings.gradeC?'C':'F';
 }
 function pc(t){ return t>=70?'high':t>=50?'mid':'low'; }
-function getStatus(t){ return t>=settings.gradeFail?'ناجح':'راسب'; }
+function getStatus(t){ return t>=settings.gradeFail?'ناجح':'تعثر'; }
 function isExamEntered(g){
   if(!g) return false;
   if(g.examEntered===true) return true;
@@ -1057,7 +1057,7 @@ function renderStudentHomeTab(){
         <div style="margin-top:8px;font-size:13px;color:var(--neon)">${motivation}</div>
       </div>
       <div class="avg-circle">
-        <div class="avg-num">${avg}</div>
+        <div class="avg-num">${avg??'—'}</div>
         <div class="avg-label">المتوسط</div>
       </div>
     </div>
@@ -1215,7 +1215,7 @@ function renderStudentTranscriptTab(){
             <td>${getLecturerName(subject.lecturerUserId)}</td>
             <td>${display.total===null?'—':display.total+'/100'}</td>
             <td><span class="badge badge-${display.className}">${display.letter}</span></td>
-            <td><span class="badge ${display.status==='ناجح'?'badge-pass':display.status==='راسب'?'badge-fail':'badge-warn'}">${display.status}</span></td>
+            <td><span class="badge ${display.status==='ناجح'?'badge-pass':display.status==='تعثر'?'badge-fail':'badge-warn'}">${display.status}</span></td>
           </tr>`; }).join('')}</tbody>
       </table></div>
     </div>`;
@@ -1425,8 +1425,7 @@ async function renderStudentGradesTab(){
   const allMySubjects = getStudentSubjects(currentUser.fbKey);
   const mySubjects=allMySubjects.filter(subject=>getStudentSubjectStage(st,subject)!=='planned');
   const gradeRows = mySubjects.map(s=>getGrade_data(currentUser.fbKey, s.key)).filter(Boolean);
-  const totals = gradeRows.map(calcTotal);
-  const avg = totals.length ? Math.round(totals.reduce((a,b)=>a+b,0)/totals.length) : 0;
+  const avg = completedAverage(gradeRows);
   const hasFail = gradeRows.some(isFailingGrade);
   const hasAnyGrades = gradeRows.length>0;
   // اللون: أحمر فقط إذا فيه تعثر حقيقي
@@ -1445,8 +1444,8 @@ async function renderStudentGradesTab(){
         </div>
       </div>
       <div class="avg-circle" style="border-color:${avgColor}">
-        <div class="avg-num" style="color:${avgColor}">${avg}</div>
-        <div class="avg-label">${gradeRows.some(isExamEntered)?'المتوسط':'المتوسط الحالي'}</div>
+        <div class="avg-num" style="color:${avgColor}">${avg??'—'}</div>
+        <div class="avg-label">المتوسط</div>
       </div>
     </div>`;
 
@@ -1572,13 +1571,9 @@ function getCurrentStudentAcademicData(){
   const st = currentUser.data;
   const mySubjects = getStudentSubjects(currentUser.fbKey);
   const gradeSubjects=mySubjects.filter(subject=>getStudentSubjectStage(st,subject)!=='planned');
-  const totals = gradeSubjects.map(subject=>{
-    const grade = getGrade_data(currentUser.fbKey, subject.key);
-    return grade ? calcTotal(grade) : 0;
-  });
   const gradeRows = gradeSubjects.map(subject=>getGrade_data(currentUser.fbKey, subject.key)).filter(Boolean);
-  const avg = totals.length ? Math.round(totals.reduce((a,b)=>a+b,0)/totals.length) : 0;
-  return { st, fullName:getStudentDisplayName(st), mySubjects, gradeSubjects, totals, gradeRows, avg, hasFail:gradeRows.some(isFailingGrade) };
+  const avg = completedAverage(gradeRows);
+  return { st, fullName:getStudentDisplayName(st), mySubjects, gradeSubjects, gradeRows, avg, hasFail:gradeRows.some(isFailingGrade) };
 }
 function getStudentRequests(){
   if(!currentUser?.fbKey) return [];
@@ -1823,7 +1818,7 @@ async function refreshSecureExamGrades(){
     secureExamList=result.exams||[];
     mergeSecureExamGrades();
     // نتيجة الاختبار تصل بعد رسم الصفحة الأولى؛ أعد رسم الصفحة المفتوحة حتى لا
-    // يبقى المجموع القديم أو تظهر حالة "راسب" قبل دمج النتيجة الآمنة.
+    // يبقى المجموع القديم أو تظهر حالة "تعثر" قبل دمج النتيجة الآمنة.
     if(currentAppTab==='home') renderStudentHomeTab();
     if(currentAppTab==='courses') renderStudentCoursesTab();
     if(currentAppTab==='grades') renderStudentGradesTab();

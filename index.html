@@ -8,7 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="academic-policy.js?v=20261115-active-term"></script>
-<script src="grade-result-policy.js?v=20261015-record-preservation"></script>
+<script src="grade-result-policy.js?v=20261229-completed-average"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <script src="productivity-ledger.js?v=20261006-meetings"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1935,12 +1935,7 @@ function getAdminSheetStatusMeta(status){
   return map[status] || map.pending;
 }
 function getStudentAverage(stdIdx){
-  const mySubjs = getCanonicalStudentSubjects(stdIdx);
-  const totals = mySubjs.map(s=>{
-    const si=s.idx;
-    return grades[si]?.[stdIdx] ? calcTotal(grades[si][stdIdx]) : 0;
-  }).filter(v=>v>0);
-  return totals.length ? Math.round(totals.reduce((a,b)=>a+b,0)/totals.length) : 0;
+  return completedAverage(getCanonicalStudentSubjects(stdIdx).map(s=>grades[s.idx]?.[stdIdx]));
 }
 const isOpenStudentRequest=request=>!['approved','rejected','completed','issued','closed'].includes(request.status);
 function getImportCellValue(row, keys){
@@ -2258,7 +2253,7 @@ function getGradeForSemester(si, stdIdx, semKey){
   if(semKey && g.semesterKey && g.semesterKey!==semKey) return null;
   return g;
 }
-function getStatus(t){return t>=settings.gradeFail?'ناجح':'راسب';}
+function getStatus(t){return t>=settings.gradeFail?'ناجح':'تعثر';}
 function isExamEntered(g){
   if(!g) return false;
   if(g.examEntered===true) return true;
@@ -2335,10 +2330,7 @@ function getSubjectSemesterSummary(subj){
 function getLecturerSubjectDashboardRows(){
   return getLecturerSubjects(currentUser?.id).map(subj=>{
     const studentIdxs=getSubjectStudentIdxs(subj);
-    const totals=studentIdxs
-      .map(stdIdx=>grades[subj.idx]?.[stdIdx]?calcTotal(grades[subj.idx][stdIdx]):null)
-      .filter(total=>total!==null);
-    const avg=totals.length?Math.round(totals.reduce((a,b)=>a+b,0)/totals.length):0;
+    const avg=completedAverage(studentIdxs.map(stdIdx=>grades[subj.idx]?.[stdIdx]));
     const atRiskCount=studentIdxs.filter(stdIdx=>isFailingGrade(grades[subj.idx]?.[stdIdx])).length;
     const semester=getSubjectSemesterSummary(subj);
     return {
@@ -2394,7 +2386,7 @@ function renderLecturerCourseCards(items, emptyMessage){
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
         <div style="padding:8px;border-radius:12px;background:#eef4ff;text-align:center;"><div style="font-size:10px;color:#0D40FC">الطلاب</div><div style="font-size:18px;font-weight:900;color:#0D40FC">${item.studentIdxs.length}</div></div>
-        <div style="padding:8px;border-radius:12px;background:#ebfff1;text-align:center;"><div style="font-size:10px;color:#1a7a3c">المتوسط</div><div style="font-size:18px;font-weight:900;color:#1a7a3c">${item.avg}</div></div>
+        <div style="padding:8px;border-radius:12px;background:#ebfff1;text-align:center;"><div style="font-size:10px;color:#1a7a3c">المتوسط</div><div style="font-size:18px;font-weight:900;color:#1a7a3c">${item.avg??'—'}</div></div>
         <div style="padding:8px;border-radius:12px;background:#fff0f0;text-align:center;"><div style="font-size:10px;color:#b42318">التعثر</div><div style="font-size:18px;font-weight:900;color:#b42318">${item.atRiskCount}</div></div>
       </div>
       <button class="btn btn-primary btn-sm" onclick="openLecturerSubjectFromDashboard(${item.idx})">فتح رصد المقرر</button>
@@ -2842,7 +2834,7 @@ function renderDashboard() {
     const finishedCourses=lecturerSubjects.filter(item=>item.semester.state==='finished');
     const totalStudents=[...new Set(lecturerSubjects.flatMap(item=>item.studentIdxs))].length;
     const atRiskCount=lecturerSubjects.reduce((sum,item)=>sum+item.atRiskCount,0);
-    const avg=lecturerSubjects.length?Math.round(lecturerSubjects.reduce((sum,item)=>sum+item.avg,0)/lecturerSubjects.length):0;
+    const rated=lecturerSubjects.filter(item=>item.avg!==null),avg=rated.length?Math.round(rated.reduce((sum,item)=>sum+item.avg,0)/rated.length):'—';
     const gradeReviewRequests=studentRequestsData.filter(request=>request.type==='grade_review'&&request.status==='awaiting_lecturer_review'&&lecturerSubjects.some(subject=>subject._fbKey===request.subjectKey)).map(request=>({request,subject:lecturerSubjects.find(subject=>subject._fbKey===request.subjectKey),student:students.find(student=>student._fbKey===request.studentKey)}));
     const pendingGradeItems=getPendingGradeFollowUps().filter(item=>item.subject.gradeFollowUpVisible&&lecturerSubjects.some(subject=>subject._fbKey===item.subject._fbKey));
     page.innerHTML=`
@@ -2940,25 +2932,24 @@ function renderDashboard() {
     });
   });
   const avgs=rows.filter(r=>r.total!==null).map(r=>r.total);
-  const avg=avgs.length?Math.round(avgs.reduce((a,b)=>a+b,0)/avgs.length):0;
+  const avg=avgs.length?Math.round(avgs.reduce((a,b)=>a+b,0)/avgs.length):'—';
   document.getElementById('dashStats').innerHTML=`
     <div class="stat"><div class="stat-icon">📖</div><div class="stat-label">المقررات</div><div class="stat-value">${mySubjIdxs.length}</div><div class="stat-sub">مادة نشطة</div></div>
     <div class="stat"><div class="stat-icon">👩‍🎓</div><div class="stat-label">الطلاب</div><div class="stat-value">${[...new Set(rows.map(r=>r.student))].length}</div><div class="stat-sub">طالب مسجل</div></div>
     <div class="stat"><div class="stat-icon">📊</div><div class="stat-label">المتوسط</div><div class="stat-value" style="color:var(--primary)">${avg}</div><div class="stat-sub">من 100</div></div>
-    <div class="stat"><div class="stat-icon">⚠️</div><div class="stat-label">تعثر</div><div class="stat-value" style="color:#c0392b">${rows.filter(r=>r.st==='راسب').length}</div><div class="stat-sub">حالة</div></div>
+    <div class="stat"><div class="stat-icon">⚠️</div><div class="stat-label">تعثر</div><div class="stat-value" style="color:#c0392b">${rows.filter(r=>r.st==='تعثر').length}</div><div class="stat-sub">حالة</div></div>
     <div class="stat"><div class="stat-icon">🏅</div><div class="stat-label">تصنيف A</div><div class="stat-value" style="color:#1a7a3c">${rows.filter(r=>r.gr==='A').length}</div><div class="stat-sub">ممتاز</div></div>`;
   document.getElementById('dashTableBody').innerHTML=rows.slice(0,12).map(r=>`<tr>
     <td><strong>${r.student}</strong></td><td style="color:var(--text-muted);font-size:11px">${r.subject}</td>
     <td><strong>${r.total??'—'}</strong>${r.total===null?'':'/100'}${r.total===null?'':`<div class="progress" style="margin-top:3px"><div class="progress-fill ${pc(r.total)}" style="width:${r.total}%"></div></div>`}</td>
     <td><span class="badge badge-${r.gradeClass==='pending'?'warn':r.gradeClass}">${r.gr}</span></td>
-    <td><span class="badge ${r.st==='ناجح'?'badge-pass':r.st==='راسب'?'badge-fail':'badge-warn'}">${r.st}</span></td>
+    <td><span class="badge ${r.st==='ناجح'?'badge-pass':r.st==='تعثر'?'badge-fail':'badge-warn'}">${r.st}</span></td>
   </tr>`).join('');
   document.getElementById('subjectBars').innerHTML=mySubjIdxs.map(si=>{
-    const tots=subjects[si].students.map(s2=>grades[si]?.[s2]?calcTotal(grades[si][s2]):0);
-    const avg2=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+    const avg2=completedAverage(subjects[si].students.map(s2=>grades[si]?.[s2]));
     return `<div class="mini-bar"><div class="mini-bar-label">${subjects[si].name}</div>
-      <div class="mini-bar-track"><div class="mini-bar-fill ${pc(avg2)}" style="width:${avg2}%;height:100%;border-radius:99px"></div></div>
-      <div class="mini-bar-val">${avg2}</div></div>`;
+      <div class="mini-bar-track"><div class="mini-bar-fill ${pc(avg2)}" style="width:${avg2??0}%;height:100%;border-radius:99px"></div></div>
+      <div class="mini-bar-val">${avg2??'—'}</div></div>`;
   }).join('');
 }
 
@@ -3239,10 +3230,9 @@ function renderSubjectsTable() {
     tbody.innerHTML=baseSubjects.map((subj)=>{
       const si=subj.si;
       const rowStudents=getSubjectStudentIdxs(subj);
-      const tots=rowStudents.map(s2=>grades[si]?.[s2]?calcTotal(grades[si][s2]):0);
-      const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+      const avg=completedAverage(rowStudents.map(s2=>grades[si]?.[s2]));
       return `<tr><td class="mono">${si+1}</td><td><strong>${subj.name}</strong></td>
-        <td>${getLecturerName(subj.lecturerUserId)}</td><td>${rowStudents.length}</td><td>${avg}/100</td>
+        <td>${getLecturerName(subj.lecturerUserId)}</td><td>${rowStudents.length}</td><td>${avg===null?'—':avg+'/100'}</td>
         <td style="display:flex;gap:4px;">${currentUser.role==='admin'
           ?`<button class="btn btn-sm" onclick="openSubjectModal(${si})">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSubject(${si})">🗑️</button>`
           :'<span style="font-size:11px;color:var(--text-muted)">قراءة فقط</span>'}</td></tr>`;
@@ -3258,11 +3248,10 @@ function renderSubjectsTable() {
   sectionBody.innerHTML=visibleSubjects.map((subj)=>{
     const si=subj.si;
     const rowStudents=subj.studentIdxs||getSubjectStudentIdxs(subj);
-    const tots=rowStudents.map(s2=>grades[si]?.[s2]?calcTotal(grades[si][s2]):0);
-    const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+    const avg=completedAverage(rowStudents.map(s2=>grades[si]?.[s2]));
     const semesterNote=subj.semesterName?`<div style="font-size:11px;color:var(--text-muted);margin-top:3px">${subj.semesterName}</div>`:'';
     return `<tr><td class="mono">${si+1}</td><td><strong>${subj.name}</strong>${semesterNote}</td><td><span class="badge badge-student">${subj.batchLabel}</span></td>
-      <td>${getLecturerName(subj.lecturerUserId)}</td><td>${rowStudents.length}</td><td>${avg}/100</td>
+      <td>${getLecturerName(subj.lecturerUserId)}</td><td>${rowStudents.length}</td><td>${avg===null?'—':avg+'/100'}</td>
       <td style="display:flex;gap:4px;">${currentUser.role==='admin'
         ?`<button class="btn btn-sm" onclick="openSubjectModal(${si})">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSubject(${si})">🗑️</button>`
         :'<span style="font-size:11px;color:var(--text-muted)">قراءة فقط</span>'}</td></tr>`;
@@ -5194,8 +5183,7 @@ function generateReport() {
   const stdIdx=parseInt(stdIdxStr); const st=students[stdIdx];
   const myIdxs=currentUser.role==='lecturer'?getLecturerSubjects(currentUser.id).map(s=>s.idx):subjects.map((_,i)=>i);
   const mySubjs=myIdxs.filter(si=>subjects[si].students.includes(stdIdx)).map(si=>({...subjects[si],idx:si}));
-  const tots=mySubjs.map(s=>grades[s.idx]?.[stdIdx]?calcTotal(grades[s.idx][stdIdx]):0);
-  const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+  const avg=completedAverage(getCanonicalStudentSubjects(stdIdx).filter(s=>myIdxs.includes(s.idx)).map(s=>grades[s.idx]?.[stdIdx]));
   const gradeRows=mySubjs.map(s=>grades[s.idx]?.[stdIdx]).filter(Boolean);
   const hasFail=gradeRows.some(isFailingGrade);
   const packageName=getStudentPackageDisplayName(st);
@@ -5214,8 +5202,8 @@ function generateReport() {
         ${packageName?`<div class="report-summary-label" style="margin-top:12px">الباقة</div><div class="report-summary-value">${packageName}</div>`:''}
       </div>
       <div class="report-summary-section">
-        <div class="report-summary-average" style="color:${avg>=settings.gradeA?'#1a7a3c':avg>=settings.gradeFail?'var(--primary)':'#c0392b'}">${avg}</div>
-        <div class="report-summary-average-label">المتوسط العام من 100</div>
+        <div class="report-summary-average" style="color:${avg===null?'var(--text-muted)':avg>=settings.gradeA?'#1a7a3c':avg>=settings.gradeFail?'var(--primary)':'#c0392b'}">${avg??'—'}</div>
+        <div class="report-summary-average-label">متوسط المقررات المكتملة من 100</div>
         <div style="margin-top:9px"><span class="badge ${hasFail?'badge-warn':'badge-pass'}">${hasFail?'يحتاج متابعة أكاديمية':'الوضع الأكاديمي جيد'}</span></div>
       </div>
     </div>
@@ -5224,19 +5212,19 @@ function generateReport() {
 
   mySubjs.forEach(subj=>{
     const g=grades[subj.idx]?.[stdIdx]; if(!g) return;
-    const total=calcTotal(g); const gr=getGrade(total); const st2=getGradeStatus(g);
+    const {total,letter:gr,className,status:st2}=getGradeDisplay(g);
     const wkMax=settings.attend+settings.hw+settings.disc;
-    html+=`<div style="background:white;border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;border-top:3px solid ${gr==='A'?'#1a7a3c':gr==='B'?'#0D40FC':gr==='C'?'#b35c00':'#c0392b'};">
+    html+=`<div style="background:white;border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;border-top:3px solid ${total===null?'var(--border)':gr==='A'?'#1a7a3c':gr==='B'?'#0D40FC':gr==='C'?'#b35c00':'#c0392b'};">
       <div style="padding:0.8rem 1rem;border-bottom:1px solid var(--bg);">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-size:13px;font-weight:700;color:var(--text)">${subj.name}</div>
           <div style="display:flex;gap:4px;align-items:center;">
-            <span class="badge badge-${gr}">${gr}</span>
-            <span style="font-size:20px;font-weight:900;color:${gr==='F'?'#c0392b':'var(--primary)'}">${total}</span>
+            <span class="badge badge-${className==='pending'?'warn':className}">${total===null?st2:gr}</span>
+            <span style="font-size:20px;font-weight:900;color:${gr==='F'?'#c0392b':'var(--primary)'}">${total??'—'}</span>
           </div>
         </div>
         <div style="font-size:10px;color:var(--text-muted);margin-top:2px">${getLecturerName(subj.lecturerUserId)||'—'}</div>
-        <div style="margin-top:6px;"><div class="progress"><div class="progress-fill ${pc(total)}" style="width:${total}%"></div></div></div>
+        <div style="margin-top:6px;"><div class="progress"><div class="progress-fill ${pc(total)}" style="width:${total??0}%"></div></div></div>
       </div>
       <div style="padding:0.7rem 1rem;">
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;">
@@ -5250,9 +5238,9 @@ function generateReport() {
             </div>`;
           }).join('')}
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:${st2==='ناجح'?'var(--success-light)':st2==='راسب'?'var(--danger-light)':'var(--bg)'};border-radius:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:${st2==='ناجح'?'var(--success-light)':st2==='تعثر'?'var(--danger-light)':'var(--bg)'};border-radius:6px;">
           <span style="font-size:11px;font-weight:600">📝 الاختبار النهائي</span>
-          <span style="font-size:16px;font-weight:800;color:${st2==='ناجح'?'var(--success)':st2==='راسب'?'var(--danger)':'var(--text-muted)'}">
+          <span style="font-size:16px;font-weight:800;color:${st2==='ناجح'?'var(--success)':st2==='تعثر'?'var(--danger)':'var(--text-muted)'}">
             ${g.exam??'—'}/${settings.exam}
           </span>
         </div>
@@ -5269,7 +5257,7 @@ function exportCSV() {
   let csv='المادة,المجموع,تصنيف,حالة\n';
   subjects.filter(s=>s.students.includes(stdIdx)).forEach(subj=>{
     const si=subjects.indexOf(subj);const g=grades[si]?.[stdIdx];if(!g)return;
-    const total=calcTotal(g);csv+=`${subj.name},${total},${getGrade(total)},${getGradeStatus(g)}\n`;
+    const {total,letter,status}=getGradeDisplay(g);csv+=`${subj.name},${total??'—'},${letter},${status}\n`;
   });
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));
   a.download=`grades_${st.id}.csv`;a.click();showToast('✓ تم التصدير');
@@ -5538,7 +5526,7 @@ function renderStudentPortalRequests(st){
     </div>`;
 }
 function renderStudentTranscriptCard(stdIdx, st, mySubjs){
-  const avg=mySubjs.length?Math.round(mySubjs.map(subj=>grades[subj.idx]?.[stdIdx]?calcTotal(grades[subj.idx][stdIdx]):0).reduce((a,b)=>a+b,0)/mySubjs.length):0;
+  const avg=completedAverage(mySubjs.map(subj=>grades[subj.idx]?.[stdIdx]));
   return `
     <div class="card card-accent" id="studentPortalTranscriptCard">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
@@ -5557,7 +5545,7 @@ function renderStudentTranscriptCard(stdIdx, st, mySubjs){
         </div>
         <div style="background:linear-gradient(135deg,var(--primary-dark),var(--primary));border-radius:14px;padding:14px;color:white;text-align:center;">
           <div style="font-size:11px;opacity:0.75">المعدل الحالي</div>
-          <div style="font-size:44px;font-weight:900;line-height:1;margin-top:6px">${avg}</div>
+          <div style="font-size:44px;font-weight:900;line-height:1;margin-top:6px">${avg??'—'}</div>
           <div style="font-size:11px;opacity:0.75;margin-top:6px">من 100</div>
         </div>
       </div>
@@ -5720,10 +5708,10 @@ async function loadMyGrades() {
           <div class="info-item"><div class="info-item-label">تاريخ التسجيل</div><div class="info-item-value">${st.regDate||'—'}</div></div>
         </div>
         <div style="margin-top:1rem;">${mySubjs.map(subj=>{
-          const total=grades[subj.idx]?.[stdIdx]?calcTotal(grades[subj.idx][stdIdx]):0;
+          const {total,letter,className}=getGradeDisplay(grades[subj.idx]?.[stdIdx]);
           return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--bg);border-radius:10px;margin-bottom:8px">
             <div><strong>${subj.name}</strong><div style="font-size:11px;color:var(--text-muted)">${getLecturerName(subj.lecturerUserId)||'سيتم تحديث اسم مقدم المقرر لاحقًا'}</div></div>
-            <div><span class="badge badge-${getGrade(total)}">${getGrade(total)}</span> <span style="font-size:18px;font-weight:800;color:var(--primary)">${total}</span></div>
+            <div><span class="badge badge-${className==='pending'?'warn':className}">${letter}</span> <span style="font-size:18px;font-weight:800;color:var(--primary)">${total??'—'}</span></div>
           </div>`;
         }).join('')}</div>
       </div>
@@ -5925,17 +5913,16 @@ function openGradeReportModal(stdIdx) {
 function buildGradeReportHTML(stdIdx) {
   const st=students[stdIdx];
   const mySubjs=getCanonicalStudentSubjects(stdIdx);
-  const tots=mySubjs.map(s=>grades[s.idx]?.[stdIdx]?calcTotal(grades[s.idx][stdIdx]):0);
-  const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+  const avg=getStudentAverage(stdIdx),avgOk=avg===null||avg>=settings.gradeFail;
   const today=new Date().toLocaleDateString('ar-SA');
   const rows=mySubjs.map((subj,i)=>{
     const g=grades[subj.idx]?.[stdIdx]; if(!g) return '';
-    const total=calcTotal(g); const gr=getGrade(total); const status=getGradeStatus(g);
-    return `<tr style="border-bottom:1px solid #e0e0e0;${status==='راسب'?'background:#fff5f5':''}">
+    const {total,letter:gr,status}=getGradeDisplay(g);
+    return `<tr style="border-bottom:1px solid #e0e0e0;${status==='تعثر'?'background:#fff5f5':''}">
       <td style="padding:7px 10px;font-weight:600">${subj.name}</td>
-      <td style="padding:7px 10px;text-align:center">${total}/100</td>
+      <td style="padding:7px 10px;text-align:center">${total===null?'—':total+'/100'}</td>
       <td style="padding:7px 10px;text-align:center;font-weight:700;color:${gr==='A'?'#1a7a3c':gr==='F'?'#c0392b':'#0D40FC'}">${gr}</td>
-      <td style="padding:7px 10px;text-align:center;font-weight:600;color:${status==='ناجح'?'#1a7a3c':'#c0392b'}">${status}</td>
+      <td style="padding:7px 10px;text-align:center;font-weight:600;color:${status==='ناجح'?'#1a7a3c':total===null?'#4a5580':'#c0392b'}">${status}</td>
     </tr>`;
   }).join('');
   return `<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif;direction:rtl;color:#020716;">
@@ -5960,9 +5947,9 @@ function buildGradeReportHTML(stdIdx) {
         <th style="padding:9px 10px;text-align:center">الحالة</th>
       </tr></thead><tbody>${rows}</tbody>
     </table>
-    <div style="margin-top:10px;padding:10px 14px;background:${avg>=60?'#eafaf0':'#fdf0ef'};border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
-      <strong>المتوسط العام</strong>
-      <span style="font-size:22px;font-weight:900;color:${avg>=60?'#1a7a3c':'#c0392b'}">${avg}/100</span>
+    <div style="margin-top:10px;padding:10px 14px;background:${avgOk?'#eafaf0':'#fdf0ef'};border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+      <strong>متوسط المقررات المكتملة</strong>
+      <span style="font-size:22px;font-weight:900;color:${avgOk?'#1a7a3c':'#c0392b'}">${avg===null?'—':avg+'/100'}</span>
     </div>
     <div style="margin-top:12px;font-size:9px;color:#8090bb;text-align:center;padding-top:8px;border-top:1px solid #e0e0e0;">
       صادر آلياً من نظام معلومات الطالب — Student Information System (SIS) — ${today}
@@ -6183,7 +6170,7 @@ function renderProfessionalProgramAdmin(){
         ${professionalUnitHasDiscussion(trackKey,unitKey)?`<div class="form-row"><div class="form-group"><label>سؤال النقاش الأول</label><textarea id="pp_${trackKey}_${unitKey}_q1">${escapeHtml(unit.discussionQuestions?.q1||'')}</textarea></div><div class="form-group"><label>سؤال النقاش الثاني</label><textarea id="pp_${trackKey}_${unitKey}_q2">${escapeHtml(unit.discussionQuestions?.q2||'')}</textarea></div></div>`:'<div class="alert alert-info">لا توجد أسئلة مناقشة في هذه الوحدة.</div>'}
       </section>`).join('')}</div>${track.order>1?`<section style="margin-top:14px;border:1px solid #d8c8ff;border-radius:14px;padding:14px;background:#faf8ff"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>🧩 أساس المشروع التطبيقي</strong><select id="pp_${trackKey}_project_status" style="max-width:170px"><option value="draft" ${track.project?.status!=='published'?'selected':''}>التفاصيل غير منشورة</option><option value="published" ${track.project?.status==='published'?'selected':''}>منشور للمتدربين</option></select></div><div class="form-row" style="margin-top:10px"><div class="form-group"><label>عنوان المشروع</label><input id="pp_${trackKey}_project_title" value="${escapeHtml(track.project?.title||'المشروع التطبيقي')}"></div><div class="form-group"><label>موعد التسليم</label><input type="datetime-local" id="pp_${trackKey}_project_due" value="${escapeHtml(track.project?.dueAt||'')}"></div></div><div class="form-group"><label>وصف تمهيدي</label><textarea id="pp_${trackKey}_project_description" placeholder="تُضاف التفاصيل لاحقًا">${escapeHtml(track.project?.description||'')}</textarea></div><div class="form-group"><label>تعليمات المشروع</label><textarea id="pp_${trackKey}_project_instructions" placeholder="مكان جاهز لإضافة المراحل ومعايير التسليم لاحقًا">${escapeHtml(track.project?.instructions||'')}</textarea></div></section>`:''}
 	    </div>`).join('')}
-	    <div class="card card-accent" style="border-color:#bdd8ca;background:linear-gradient(135deg,#fff,#f4fbf7)"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><div class="card-title" style="margin-bottom:5px">📝 الاختبار النهائي للبرنامج</div><div style="font-size:12px;color:var(--text-muted)">يعمل على منصة الاختبارات نفسها، يرصد الاجتياز تلقائيًا، ويطلب التقييم بعد التسليم. لا تظهر حالة «راسب» للمتدرب.</div></div><span class="badge badge-info">من 20 · اجتياز دون درجة ظاهرة</span></div>${(()=>{const exam=program.finalExam||{};return `<div class="form-row" style="margin-top:14px"><div class="form-group"><label>حالة الاختبار</label><select id="pp_final_enabled"><option value="false" ${!exam.enabled?'selected':''}>غير مفعّل</option><option value="true" ${exam.enabled?'selected':''}>مفعّل ويظهر في بنك الأسئلة</option></select></div><div class="form-group"><label>اسم الاختبار</label><input id="pp_final_title" value="${escapeHtml(exam.title||'الاختبار النهائي الشامل')}"></div><div class="form-group"><label>تاريخ الاختبار</label><input type="date" id="pp_final_date" value="${escapeHtml(exam.date||'')}"></div><div class="form-group"><label>تاريخ نهاية الإتاحة</label><input type="date" id="pp_final_end_date" value="${escapeHtml(exam.endDate||exam.date||'')}"></div></div><div class="form-row"><div class="form-group"><label>بداية الإتاحة بتوقيت السعودية</label><input type="time" id="pp_final_start" value="${escapeHtml(exam.startTime||'18:00')}"></div><div class="form-group"><label>نهاية الإتاحة بتوقيت السعودية</label><input type="time" id="pp_final_end" value="${escapeHtml(exam.endTime||'22:00')}"></div><div class="form-group"><label>مدة المحاولة بالدقائق</label><input type="number" min="1" id="pp_final_duration" value="${Number(exam.durationMinutes)||120}"></div></div><div class="form-row"><div class="form-group"><label>عدد المحاولات (0 = غير محدود)</label><input type="number" min="0" id="pp_final_attempts" value="${exam.maxAttempts===0?0:(Number(exam.maxAttempts)||2)}"></div><div class="form-group"><label>حد الاجتياز من 20</label><input type="number" min="1" max="20" id="pp_final_pass" value="${Number(exam.passScore)||16}"></div><div class="form-group"><label>التقييم بعد الاختبار</label><input value="إلزامي لإظهار حالة الاجتياز" disabled></div></div><div class="alert alert-info">بعد الحفظ سيظهر الاختبار باسم الدفعة <strong>PRO-OBM-P</strong> في تبويب الاختبارات ← بنك الأسئلة، ومنه تُستورد الأسئلة وتُنشر بنفس آلية اختبارات ABA.</div>`})()}</div>`;
+	    <div class="card card-accent" style="border-color:#bdd8ca;background:linear-gradient(135deg,#fff,#f4fbf7)"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><div class="card-title" style="margin-bottom:5px">📝 الاختبار النهائي للبرنامج</div><div style="font-size:12px;color:var(--text-muted)">يعمل على منصة الاختبارات نفسها، يرصد الاجتياز تلقائيًا، ويطلب التقييم بعد التسليم. لا تظهر حالة «تعثر» للمتدرب.</div></div><span class="badge badge-info">من 20 · اجتياز دون درجة ظاهرة</span></div>${(()=>{const exam=program.finalExam||{};return `<div class="form-row" style="margin-top:14px"><div class="form-group"><label>حالة الاختبار</label><select id="pp_final_enabled"><option value="false" ${!exam.enabled?'selected':''}>غير مفعّل</option><option value="true" ${exam.enabled?'selected':''}>مفعّل ويظهر في بنك الأسئلة</option></select></div><div class="form-group"><label>اسم الاختبار</label><input id="pp_final_title" value="${escapeHtml(exam.title||'الاختبار النهائي الشامل')}"></div><div class="form-group"><label>تاريخ الاختبار</label><input type="date" id="pp_final_date" value="${escapeHtml(exam.date||'')}"></div><div class="form-group"><label>تاريخ نهاية الإتاحة</label><input type="date" id="pp_final_end_date" value="${escapeHtml(exam.endDate||exam.date||'')}"></div></div><div class="form-row"><div class="form-group"><label>بداية الإتاحة بتوقيت السعودية</label><input type="time" id="pp_final_start" value="${escapeHtml(exam.startTime||'18:00')}"></div><div class="form-group"><label>نهاية الإتاحة بتوقيت السعودية</label><input type="time" id="pp_final_end" value="${escapeHtml(exam.endTime||'22:00')}"></div><div class="form-group"><label>مدة المحاولة بالدقائق</label><input type="number" min="1" id="pp_final_duration" value="${Number(exam.durationMinutes)||120}"></div></div><div class="form-row"><div class="form-group"><label>عدد المحاولات (0 = غير محدود)</label><input type="number" min="0" id="pp_final_attempts" value="${exam.maxAttempts===0?0:(Number(exam.maxAttempts)||2)}"></div><div class="form-group"><label>حد الاجتياز من 20</label><input type="number" min="1" max="20" id="pp_final_pass" value="${Number(exam.passScore)||16}"></div><div class="form-group"><label>التقييم بعد الاختبار</label><input value="إلزامي لإظهار حالة الاجتياز" disabled></div></div><div class="alert alert-info">بعد الحفظ سيظهر الاختبار باسم الدفعة <strong>PRO-OBM-P</strong> في تبويب الاختبارات ← بنك الأسئلة، ومنه تُستورد الأسئلة وتُنشر بنفس آلية اختبارات ABA.</div>`})()}</div>`;
     attachProfessionalMeetingSaveButtons();
   }catch(error){
     console.error('professional program render error',error);
@@ -6384,7 +6371,7 @@ async function renderGraduationProjectsAdmin(){
     const p=item.project,eligible=(item.students||[]).filter(row=>row.eligible&&students.some(student=>student._fbKey===row.student_key&&SulukeraStudentAccount.isActive(student))).map(row=>({...row,eligibility:graduationEligibilityMeta(row.student_key)})),readyCount=eligible.filter(row=>row.eligibility.status==='eligible').length,reviewCount=eligible.length-readyCount,topics=[...(p.topics||[])];while(topics.length<4)topics.push('');const meetings=[...(p.generalMeetings||[])];while(meetings.length<4)meetings.push({title:`اللقاء الجماعي ${meetings.length+1}`,at:'',link:''});
     const groupCard=(group,index)=>{const grade=group.grade||{};return `<section class="card" style="border:1px solid #dbe5ff;background:linear-gradient(135deg,#fff,#f7f9ff)"><div class="card-title">المجموعة ${index+1}</div><div class="form-row"><div class="form-group"><label>اسم المجموعة</label><input id="gp_name_${index}" value="${escapeHtml(group.name||'')}"></div><div class="form-group"><label>الموضوع</label><select id="gp_group_topic_${index}"><option value="">— اختر الموضوع —</option>${(p.topics||[]).map(topic=>`<option ${topic===group.topic?'selected':''}>${escapeHtml(topic)}</option>`).join('')}</select></div></div><div class="form-row"><div class="form-group"><label>المشرف</label><input id="gp_supervisor_${index}" value="${escapeHtml(group.supervisor_name||'')}"></div><div class="form-group"><label>موعد مقابلة المجموعة</label><input type="datetime-local" id="gp_meeting_${index}" value="${group.meeting_at?riyadhDateTimeLocal(group.meeting_at):''}"></div></div><div class="form-group"><label>رابط المقابلة</label><input id="gp_link_${index}" value="${escapeHtml(group.meeting_link||'')}"></div><div class="form-group"><label>أعضاء المجموعة</label><select id="gp_members_${index}" multiple style="min-height:130px">${eligible.map(row=>`<option value="${row.student_key}" ${group.members?.includes(row.student_key)?'selected':''}>${escapeHtml(graduationStudentName(row.student_key))}</option>`).join('')}</select></div><button class="btn btn-primary" onclick="saveGraduationGroup(${index},'${group.id||''}')">حفظ المجموعة</button>${group.submissions?.length?`<div class="alert alert-success" style="margin-top:12px"><strong>الملفات المرفوعة</strong>${group.submissions.map(file=>`<div style="margin-top:6px"><button class="btn btn-sm" onclick="downloadGraduationFile('${file.id}','${escapeHtml(file.file_name)}')">${escapeHtml(file.file_name)}</button></div>`).join('')}</div>`:''}<div style="margin-top:16px;padding-top:14px;border-top:1px solid #dbe5ff"><strong>رصد المشروع من 100</strong><div class="form-row" style="margin-top:10px"><input type="number" id="gp_grade_content_${index}" min="0" max="30" value="${grade.content_score??''}" placeholder="المحتوى /30"><input type="number" id="gp_grade_method_${index}" min="0" max="30" value="${grade.methodology_score??''}" placeholder="المنهجية /30"><input type="number" id="gp_grade_output_${index}" min="0" max="25" value="${grade.output_score??''}" placeholder="المخرجات /25"><input type="number" id="gp_grade_present_${index}" min="0" max="15" value="${grade.presentation_score??''}" placeholder="العرض /15"></div><textarea id="gp_grade_notes_${index}" placeholder="ملاحظات التقييم">${escapeHtml(grade.notes||'')}</textarea><button class="btn btn-success" style="margin-top:8px" onclick="saveGraduationGrade(${index},'${group.id||''}')">اعتماد الدرجة</button>${grade.total_score!=null?` <span class="badge badge-pass">${grade.total_score}/100</span>`:''}</div></section>`};
     const groups=[...(item.groups||[])];while(groups.length<Math.min(4,Math.max(1,(p.topics||[]).length)))groups.push({id:'',name:`المجموعة ${groups.length+1}`,members:[],submissions:[]});
-    host.innerHTML=`<div class="student-profile-header" style="background:linear-gradient(135deg,#071b4d,#1648f5,#3cc9ef);margin-bottom:1rem"><div style="font-size:34px">🎓</div><div><div style="font-size:24px;font-weight:900">مشروع التخرج</div><div style="margin-top:5px;color:#dbe9ff">${escapeHtml(p.batch)} · ${escapeHtml(p.plan_type)} · بعد إتمام ${p.required_semesters} فصول</div></div></div><div class="stats-grid"><div class="stat-card"><div class="stat-num">${readyCount}</div><div class="stat-label">مؤهلون مباشرة</div></div><div class="stat-card"><div class="stat-num" style="color:var(--warning)">${reviewCount}</div><div class="stat-label">يحتاجون مراجعة</div></div><div class="stat-card"><div class="stat-num">${item.groups.length}</div><div class="stat-label">مجموعات</div></div><div class="stat-card"><div class="stat-num">${item.groups.reduce((sum,g)=>sum+(g.submissions?.length||0),0)}</div><div class="stat-label">ملفات مرفوعة</div></div></div><section class="card"><div class="card-title">أهلية طلاب المشروع</div><div class="alert alert-info">يظهر الطالب «مؤهلًا» بعد اجتياز مقررات الفصول الأربعة. وجود رسوب أو درجة غير مكتملة لا يخفيه، بل ينقله إلى «مؤهل ويحتاج مراجعة».</div><div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الحالة</th><th>تفاصيل السجل</th></tr></thead><tbody>${eligible.map(row=>`<tr><td><strong>${escapeHtml(graduationStudentName(row.student_key))}</strong></td><td><span class="badge ${row.eligibility.status==='eligible'?'badge-pass':'badge-warn'}">${row.eligibility.label}</span></td><td>${escapeHtml(row.eligibility.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="card card-accent"><div class="card-title">إعداد الموضوعات واللقاءات الجماعية</div><div class="form-row">${topics.map((topic,index)=>`<div class="form-group"><label>الموضوع ${index+1}</label><input id="gp_topic_${index}" value="${escapeHtml(topic)}"></div>`).join('')}</div>${meetings.map((meeting,index)=>`<div class="form-row"><div class="form-group"><label>اللقاء الجماعي ${index+1}</label><input type="datetime-local" id="gp_general_at_${index}" value="${meeting.at?riyadhDateTimeLocal(meeting.at):''}"></div><div class="form-group"><label>الرابط</label><input id="gp_general_link_${index}" value="${escapeHtml(meeting.link||'')}"></div></div>`).join('')}<button class="btn btn-primary" onclick="saveGraduationConfig('${p.id}')">حفظ الإعدادات</button></section>${gpAdminAttendance(item)}<div style="display:grid;gap:14px">${groups.map(groupCard).join('')}</div>`;
+    host.innerHTML=`<div class="student-profile-header" style="background:linear-gradient(135deg,#071b4d,#1648f5,#3cc9ef);margin-bottom:1rem"><div style="font-size:34px">🎓</div><div><div style="font-size:24px;font-weight:900">مشروع التخرج</div><div style="margin-top:5px;color:#dbe9ff">${escapeHtml(p.batch)} · ${escapeHtml(p.plan_type)} · بعد إتمام ${p.required_semesters} فصول</div></div></div><div class="stats-grid"><div class="stat-card"><div class="stat-num">${readyCount}</div><div class="stat-label">مؤهلون مباشرة</div></div><div class="stat-card"><div class="stat-num" style="color:var(--warning)">${reviewCount}</div><div class="stat-label">يحتاجون مراجعة</div></div><div class="stat-card"><div class="stat-num">${item.groups.length}</div><div class="stat-label">مجموعات</div></div><div class="stat-card"><div class="stat-num">${item.groups.reduce((sum,g)=>sum+(g.submissions?.length||0),0)}</div><div class="stat-label">ملفات مرفوعة</div></div></div><section class="card"><div class="card-title">أهلية طلاب المشروع</div><div class="alert alert-info">يظهر الطالب «مؤهلًا» بعد اجتياز مقررات الفصول الأربعة. وجود تعثر أو درجة غير مكتملة لا يخفيه، بل ينقله إلى «مؤهل ويحتاج مراجعة».</div><div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الحالة</th><th>تفاصيل السجل</th></tr></thead><tbody>${eligible.map(row=>`<tr><td><strong>${escapeHtml(graduationStudentName(row.student_key))}</strong></td><td><span class="badge ${row.eligibility.status==='eligible'?'badge-pass':'badge-warn'}">${row.eligibility.label}</span></td><td>${escapeHtml(row.eligibility.detail)}</td></tr>`).join('')}</tbody></table></div></section><section class="card card-accent"><div class="card-title">إعداد الموضوعات واللقاءات الجماعية</div><div class="form-row">${topics.map((topic,index)=>`<div class="form-group"><label>الموضوع ${index+1}</label><input id="gp_topic_${index}" value="${escapeHtml(topic)}"></div>`).join('')}</div>${meetings.map((meeting,index)=>`<div class="form-row"><div class="form-group"><label>اللقاء الجماعي ${index+1}</label><input type="datetime-local" id="gp_general_at_${index}" value="${meeting.at?riyadhDateTimeLocal(meeting.at):''}"></div><div class="form-group"><label>الرابط</label><input id="gp_general_link_${index}" value="${escapeHtml(meeting.link||'')}"></div></div>`).join('')}<button class="btn btn-primary" onclick="saveGraduationConfig('${p.id}')">حفظ الإعدادات</button></section>${gpAdminAttendance(item)}<div style="display:grid;gap:14px">${groups.map(groupCard).join('')}</div>`;
     groups.forEach((group,index)=>{const members=document.getElementById(`gp_members_${index}`),save=members?.closest('section')?.querySelector('.btn-primary');if(!members||!save)return;const box=document.createElement('div');box.className='form-group';box.innerHTML=`<label>مسؤول/ة المجموعة</label><select id="gp_leader_${index}"><option value="">— يحدد بعد انضمام الأعضاء —</option>${eligible.filter(row=>group.members?.includes(row.student_key)).map(row=>`<option value="${row.student_key}" ${row.student_key===group.leader_student_key?'selected':''}>${escapeHtml(graduationStudentName(row.student_key))}</option>`).join('')}</select><small class="muted">يجب أن يكون المسؤول ضمن أعضاء المجموعة.</small>`;save.before(box);if(group.requests?.length){const requests=document.createElement('section');requests.className='alert alert-info';requests.style.marginTop='12px';requests.innerHTML=`<strong>استفسارات وطلبات المجموعة</strong>${group.requests.map(request=>`<div data-gp-request-id="${request.id}" style="margin-top:10px;padding-top:10px;border-top:1px solid #d5e0f0"><strong>${request.request_type==='request'?'طلب':'استفسار'}</strong><span class="badge">${request.status==='pending'?'قيد المراجعة':request.status==='approved'?'تمت الموافقة':request.status==='rejected'?'مرفوض':'تم الرد'}</span><p style="margin:6px 0">${escapeHtml(request.message)}</p><select data-gp-request-status><option value="pending" ${request.status==='pending'?'selected':''}>قيد المراجعة</option><option value="answered" ${request.status==='answered'?'selected':''}>تم الرد</option><option value="approved" ${request.status==='approved'?'selected':''}>تمت الموافقة</option><option value="rejected" ${request.status==='rejected'?'selected':''}>رفض</option></select><textarea data-gp-request-note placeholder="رد أو ملاحظة الإدارة">${escapeHtml(request.admin_note||'')}</textarea><button class="btn btn-sm btn-primary" onclick="saveGraduationRequest('${request.id}',${index})">حفظ الرد</button></div>`).join('')}`;save.after(requests);}});
     meetings.forEach((meeting,index)=>{const live=document.getElementById(`gp_general_link_${index}`);if(!live)return;live.parentElement.querySelector('label').textContent='رابط اللقاء المباشر';const field=document.createElement('div');field.className='form-group';field.innerHTML=`<label for="gp_general_recording_${index}">رابط التسجيل — اللقاء ${index+1}</label><input type="url" dir="ltr" id="gp_general_recording_${index}" placeholder="https://…" value="${escapeHtml(meeting.recordingUrl||'')}"><small class="muted">يظهر للمتدرب بدل زر دخول اللقاء بعد انتهاء موعده.</small>`;live.closest('.form-row').append(field);});
     gpOrganizeAdmin(item,groups,eligible);
@@ -7822,8 +7809,7 @@ function renderStudentsTableFiltered(filtered){
   let previousGroup='';tbody.innerHTML = filtered.map((st,rowNumber)=>{
     const stdIdx = st.idx;
     const mySubjs = subjects.filter(s=>s.students.includes(stdIdx));
-    const tots = mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[stdIdx]?calcTotal(grades[si][stdIdx]):0;});
-    const avg = tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+    const avg = getStudentAverage(stdIdx);
     const gradeRows=mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[stdIdx];}).filter(Boolean);
     const hasFail = gradeRows.some(isFailingGrade);
     const financialState = getStudentFinancialState(st);
@@ -7840,7 +7826,7 @@ function renderStudentsTableFiltered(filtered){
       <td style="font-size:11px">${st.program||'—'}</td>
       <td><span class="badge badge-student">${st.batch||'—'}</span></td>
       <td><span class="badge ${classification==='QBA'?'badge-admin':classification==='QASP-S'?'badge-info':classification==='PROFESSIONAL'?'badge-pass':'badge-warn'}">${escapeHtml(classificationLabel)}</span></td>
-      <td>${withdrawn?'—':avg>0?avg+'/100':'—'}</td>
+      <td>${withdrawn||avg===null?'—':avg+'/100'}</td>
       <td>${studentAccountBadge(st)}${graduateBadge(st)}${!withdrawn?` <span class="badge ${hasFail?'badge-warn':'badge-pass'}">${hasFail?'تعثر':'جيد'}</span>${hasOverdue?'<span class="badge badge-fail">متأخر ماليًا</span>':''}`:''}</td>
       <td style="display:flex;gap:4px;">
         <button class="btn btn-sm btn-primary" onclick="openStudentProfile(${stdIdx})">👁️</button>
@@ -7889,8 +7875,7 @@ function exportStudentsExcel(){
   
   students.forEach((st,idx)=>{
     const mySubjs = subjects.filter(s=>s.students.includes(idx));
-    const tots = mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[idx]?calcTotal(grades[si][idx]):0;});
-    const avg = tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
+    const avg = getStudentAverage(idx);
     const gradeRows=mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[idx];}).filter(Boolean);
     const hasFail = gradeRows.some(isFailingGrade);
     const paidTotal = (st.installments||[]).filter(i=>i.status==='paid').reduce((a,b)=>a+(b.amount||0),0);
@@ -7902,7 +7887,7 @@ function exportStudentsExcel(){
       st.program||'', st.track||'', st.batch||'',
       getStudentPackageDisplayName(st), st.totalAmount||0, paidTotal, remaining,
       hasOverdue?'متأخر':'منتظم',
-      avg>0?avg:'—', hasFail?'تعثر':'جيد',SulukeraStudentAccount.label(st)
+      avg??'—', hasFail?'تعثر':'جيد',SulukeraStudentAccount.label(st)
     ].map(v=>`"${v}"`).join(',');
     csv += row + '\n';
   });
@@ -7940,7 +7925,7 @@ function renderAlertsPage(){
       failEl.innerHTML=`
         <div class="alert alert-warn">⚠️ يوجد ${failures.length} طالب متعثر أكاديمياً</div>
         <div class="table-wrap"><table>
-          <thead><tr><th>الطالب</th><th>الرقم</th><th>عدد المقررات الراسب فيها</th><th>المقررات</th><th>إجراء</th></tr></thead>
+          <thead><tr><th>الطالب</th><th>الرقم</th><th>عدد المقررات المتعثر فيها</th><th>المقررات</th><th>إجراء</th></tr></thead>
           <tbody>${failures.map(f=>`<tr>
             <td><strong>${f.student}</strong></td>
             <td class="mono">${f.id}</td>
