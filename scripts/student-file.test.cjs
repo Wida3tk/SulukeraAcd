@@ -50,6 +50,18 @@ await page.evaluate(()=>{
  fs.mkdirSync('.tools',{recursive:true});await page.setViewportSize({width:1440,height:1950});await page.evaluate(()=>{renderNav();document.querySelectorAll('*').forEach(node=>{if(node.scrollTop)node.scrollTop=0;});scrollTo(0,0);});await page.waitForTimeout(300);await page.screenshot({path:'.tools/student-file-desktop.png'});
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>{const box=document.querySelector('.sf-page').getBoundingClientRect();return box.left>=0&&box.right<=innerWidth&&[...document.querySelectorAll('.sf-page *')].every(node=>{const r=node.getBoundingClientRect();return !r.width||r.left>=-1;});}),'mobile overflow');
  await page.setViewportSize({width:390,height:3600});await page.waitForTimeout(400);await page.screenshot({path:'.tools/student-file-mobile.png',clip:{x:0,y:0,width:390,height:1700}});
+ // Trainee cards show the same journey and average as the file.
+ await page.setViewportSize({width:1360,height:760});
+ const cards=await page.evaluate(()=>{
+  const keep=students[1];students[1]={...keep,firstName:'<b>طالبة</b>'};graduatesAdmin.keys=new Set();navTo('cards',null);
+  const read=()=>[...document.querySelectorAll('.sc')].map(card=>({need:card.classList.contains('is-need'),average:card.querySelector('.sc-average b')?.textContent,windows:[...card.querySelectorAll('.sc-windows i')].map(i=>i.className.slice(3)).join(' '),groups:card.querySelectorAll('.sc-windows>span').length,status:[...card.querySelectorAll('.sc-status>*')].map(x=>x.textContent)})),out={active:read(),injected:document.querySelectorAll('.sc strong b').length};
+  students[1]=keep;graduatesAdmin.projects=[{project:{status:'completed'},students:[{student_key:'s2',eligible:1}]}];out.graduate=studentCard(1).includes('متخرج');graduatesAdmin.projects=[];
+  document.getElementById('cardStatusFilter').value='inactive';renderCards('all');out.inactive=read().map(card=>card.status[0]);document.getElementById('cardStatusFilter').value='active';renderCards('all');return out;});
+ assert.deepEqual(cards.active[0],{need:true,average:'93',windows:'pass pass pass pass fail pass pass missing pass next next next',groups:6,status:['مقرران غير مكتملين','مقرر رقم 8، مقرر رقم 11']});
+ assert.deepEqual([cards.active[1].need,cards.active[1].average,cards.active[1].status],[false,'96',['يبدأ الفصل الأول 3 يناير','التخرج المتوقع يوليو 2027']]);
+ assert.deepEqual([cards.active.length,cards.injected,cards.graduate,cards.inactive.length],[2,0,true,1]);
+ await page.screenshot({path:'.tools/trainee-cards.png'});await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>[...document.querySelectorAll('.sc,.sc *')].every(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})),'cards mobile overflow');await page.screenshot({path:'.tools/trainee-cards-mobile.png'});
+ await page.setViewportSize({width:1360,height:950});await page.locator('.sc').first().click();assert.equal(await page.locator('.sf-page').count(),1,'a card opens the file');
  await page.evaluate(()=>{openStudentGradesPanel(0);});
  await page.evaluate(()=>{currentUser={role:'finance',name:'مالية',username:'f'};renderStudentProfile(0);});assert.equal(await page.locator('#studentFileFinance').getAttribute('open'),'');assert.equal(await page.getByRole('button',{name:'تعديل درجات المقرر'}).count(),0);
  await page.evaluate(()=>{currentUser={role:'student',name:'طالبة',username:'s'};renderStudentProfile(0);});assert.equal(await page.locator('.sf-path,.sf-checks').count(),0);assert.doesNotMatch(await page.locator('#studentProfileContent').innerText(),/التخرج المتوقع|نوع السداد|تفضل التواصل/);

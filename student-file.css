@@ -47,3 +47,13 @@
 @media(max-width:700px){.sf-page{gap:20px}.sf-hero{gap:18px;padding:20px}.sf-head h2{font-size:21px}.sf-figures{grid-template-columns:1fr 1fr;gap:16px}.sf-figures dd{font-size:18px}.sf-terms{grid-template-columns:minmax(0,1fr)}.sf-course summary,.sf-course.is-flat{padding-inline:14px;gap:8px}.sf-grades{padding-inline:14px}.sf-term h4{padding-inline:14px}}
 @media(max-width:1000px){.sf-path{display:grid}.sf-path li{grid-template-columns:40px 1fr;gap:14px;justify-items:start;min-height:64px;padding-bottom:18px;text-align:start}.sf-path li:last-child{min-height:0;padding:0}.sf-path li:not(:last-child)::after{top:45px;bottom:5px;inset-inline-start:18px;width:3px;height:auto}}
 @media print{.sf-more,.sf-alerts button{display:none}}
+/* trainee cards */
+.sc{display:flex;flex-direction:column;gap:16px;min-width:0;padding:20px;border:1px solid #e1e6f0;border-radius:14px;background:#fff;color:#0a1330;font:inherit;text-align:right;cursor:pointer}
+.sc:hover{border-color:#14285e}.sc:focus-visible{outline:3px solid #14285e;outline-offset:2px}
+.sc strong,.sc b{font-weight:700}.sc small{display:block;color:#4b5670;font-size:14px;line-height:1.6}
+.sc-top{display:flex;justify-content:space-between;gap:12px}.sc-top strong{display:block;font-size:17px;line-height:1.5}
+.sc-average{flex:none;text-align:left}.sc-average b{display:block;font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+.sc-windows{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}.sc-windows span{display:flex;gap:2px}
+.sc-windows i{flex:1;height:22px;border:2px solid #e3e8f2;border-radius:10px 10px 0 0;background:#e3e8f2}
+.sc-windows .is-pass{border-color:#14285e;background:#14285e}.sc-windows .is-current{border-color:#14285e;background:#fff}.sc-windows :is(.is-fail,.is-missing){border-color:#a3202f;background:#fbe8e7}
+.sc-status{margin-top:auto}.sc-status b{display:block;font-size:15px;line-height:1.6}.is-need .sc-status b{color:#a3202f}

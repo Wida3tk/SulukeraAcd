@@ -140,3 +140,26 @@ function renderStudentProfile(stdIdx){
   </div>`;
 }
 function showStudentFilePlan(){document.getElementById('studentFilePlan')?.scrollIntoView({block:'start'});}
+// The card in the trainee list: the same journey as the file, one window per course and one group per term.
+function studentCardStatus({student,courses,journey,passed}){
+  const held=courses.filter(course=>['fail','missing'].includes(course.state)),termName=step=>`الفصل ${STUDENT_FILE_TERMS[step.number-1]||step.number}`;
+  const expected=journey.expected?`التخرج المتوقع ${studentFileMonth(journey.expected)}`:'';
+  if(!journey.studying)return {title:SulukeraStudentAccount.labels[SulukeraStudentAccount.status(student)]||'الحساب غير نشط',text:studentFileDate(student.withdrawnAt||student.statusUpdatedAt)};
+  if(held.length){const failed=held.every(course=>course.state==='fail'),one=held.length===1,two=held.length===2;
+    return {tone:'need',title:failed?`لم يجتز ${one?'مقررًا واحدًا':two?'مقررين':`${held.length} مقررات`}`:one?'مقرر واحد غير مكتمل':two?'مقرران غير مكتملين':`${held.length} مقررات غير مكتملة`,text:held.slice(0,2).map(course=>course.subject.name).join('، ')+(held.length>2?` و${held.length-2===1?'مقرر آخر':`${held.length-2} غيرها`}`:'')};}
+  if(journey.project==='done')return {title:'متخرج',text:'أنهى المقررات ومشروع التخرج'};
+  if(journey.project==='current')return {title:'في مشروع التخرج',text:expected};
+  if(!courses.length)return {title:student.program||'لا توجد مقررات مسجلة',text:student.track||''};
+  if(passed===courses.length)return {title:'أنهى كل المقررات',text:expected};
+  const current=journey.steps.find(step=>step.state==='current'),next=journey.steps.find(step=>step.state==='next');
+  return {title:current?`في ${termName(current)}`:next?`يبدأ ${termName(next)}${next.start?` ${next.forecast?`في ${studentFileMonth(next.start)} تقريبًا`:studentFileDate(next.start,{day:'numeric',month:'long'})}`:''}`:'',text:expected};
+}
+function studentCard(stdIdx){
+  const model=studentFileModel(stdIdx),{student,courses,journey,average,passed}=model,status=studentCardStatus(model),plan=SulukeraAcademicPolicy.resolvePlan(student)||student.track;
+  const terms=[...journey.steps,...model.terms.filter(term=>!term.number)],empty=Math.max(0,6-terms.length);
+  const windows=terms.map(term=>`<span>${term.courses.map(course=>`<i class="is-${course.state}" title="${escapeHtml(`${course.subject.name}: ${course.label}`)}"></i>`).join('')}</span>`).join('')+'<span></span>'.repeat(empty);
+  return `<button type="button" class="sc${status.tone?' is-need':''}" onclick="openStudentProfile(${stdIdx})">
+    <span class="sc-top"><span><strong>${escapeHtml(getStudentFullName(student))}</strong><small>${[student.id,student.batch,plan].filter(Boolean).map(value=>`<bdi>${escapeHtml(value)}</bdi>`).join('، ')}</small></span>${average===null?'':`<span class="sc-average"><b>${average}</b><small>المعدل</small></span>`}</span>
+    ${courses.length?`<span class="sc-windows" role="img" aria-label="اجتاز ${passed} من ${courses.length} مقررًا">${windows}</span>`:''}
+    <span class="sc-status"><b>${escapeHtml(status.title)}</b>${status.text?`<small>${escapeHtml(status.text)}</small>`:''}</span></button>`;
+}

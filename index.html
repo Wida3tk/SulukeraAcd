@@ -494,7 +494,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
         <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap;" id="cardsProgramTabs"></div>
         <div id="cardsTrackFilter"></div>
         <select id="cardStatusFilter" aria-label="حالة الحساب في البطاقات" onchange="renderCards(currentCardProgram)" style="padding:10px;margin-bottom:12px"><option value="active">النشطون</option><option value="inactive">الحسابات غير النشطة</option><option value="suspended">الموقوفون</option><option value="frozen">المجمّدون</option><option value="withdrawn">المنسحبون</option><option value="all">جميع الحالات</option></select>
-        <div id="cardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem;"></div>
+        <div id="cardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:1rem;"></div>
       </div>
 
       <!-- USERS -->
@@ -5773,40 +5773,8 @@ function renderCards(program) {
   if (program&&program!=='all') filtered=filtered.filter(st=>st.program===program);
   if (currentCardTrack&&currentCardTrack!=='all') filtered=filtered.filter(st=>st.track===currentCardTrack);
   if (!filtered.length) { grid.innerHTML='<div class="alert alert-warn" style="grid-column:1/-1">لا يوجد طلاب</div>'; return; }
-  const colors={'إدارة السلوك التنظيمي':'#0D40FC','تحليل السلوك التطبيقي':'#1a7a3c','البرامج المباشرة':'#b35c00'};
-  grid.innerHTML=filtered.map(st=>{
-    const idx=st.idx;
-    const mySubjs=getActiveSubjectsForStudent(idx);
-    const tots=mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[idx]?calcTotal(grades[si][idx]):0;});
-    const avg=tots.length?Math.round(tots.reduce((a,b)=>a+b,0)/tots.length):0;
-    const gradeRows=mySubjs.map(s=>{const si=subjects.indexOf(s);return grades[si]?.[idx];}).filter(Boolean);
-    const hasFail=gradeRows.some(isFailingGrade);
-    const hasOverdue=(st.installments||[]).some(i=>i.status==='overdue');
-    const color=colors[st.program]||'var(--primary)';
-    return `<div style="background:white;border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow);cursor:pointer;" onclick="openStudentProfile(${idx})">
-      <div style="background:${color};padding:1.1rem;display:flex;gap:10px;align-items:center;">
-        <div style="width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:white;flex-shrink:0;">${(st.firstName||'?')[0]}</div>
-        <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;color:white;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${getStudentFullName(st)}</div>
-          <div style="font-size:10px;color:rgba(255,255,255,0.8);margin-top:1px;font-family:monospace">${st.id}</div>
-          <div style="font-size:9px;color:rgba(255,255,255,0.7)">${st.batch||'—'}</div></div>
-        <div style="text-align:center;flex-shrink:0"><div style="font-size:26px;font-weight:900;color:white;line-height:1">${avg}</div><div style="font-size:8px;color:rgba(255,255,255,0.7)">المتوسط</div></div>
-      </div>
-      <div style="padding:0.8rem 1rem;">
-        <div style="font-size:11px;font-weight:700;color:${color};margin-bottom:4px;">${st.program||'—'}</div>
-        ${st.track?`<div style="font-size:9px;color:var(--text-muted);background:var(--bg);display:inline-block;padding:2px 8px;border-radius:99px;margin-bottom:6px">${st.track}</div>`:''}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:10px;margin-top:4px;">
-          <div style="color:var(--text-muted)">📚 المقررات</div><div style="font-weight:700;text-align:left">${mySubjs.length}</div>
-          <div style="color:var(--text-muted)">📞</div><div style="font-weight:700;text-align:left;direction:ltr">${st.phone||'—'}</div>
-        </div>
-        <div style="margin-top:7px;display:flex;gap:3px;flex-wrap:wrap;">
-          ${studentAccountBadge(st)}
-          ${hasFail?'<span class="badge badge-fail" style="font-size:9px">⚠️ تعثر</span>':'<span class="badge badge-pass" style="font-size:9px">✓ جيد</span>'}
-          ${hasOverdue?'<span class="badge badge-warn" style="font-size:9px">💰 قسط</span>':''}
-        </div>
-        <div style="margin-top:8px;"><div class="progress"><div class="progress-fill ${pc(avg)}" style="width:${avg}%"></div></div></div>
-      </div>
-    </div>`;
-  }).join('');
+  grid.innerHTML=filtered.map(st=>studentCard(st.idx)).join('');
+  if(canManageAcademicAdmin()&&!graduatesAdmin.keys)void loadGraduates()?.then(()=>{if(graduatesAdmin.keys&&document.getElementById('page-cards').classList.contains('active'))renderCards(currentCardProgram);});
 }
 
 // ══════════════════════════════════════════════
@@ -8336,8 +8304,8 @@ async function cleanDuplicateStudents(){
 <script src="performance.js?v=20261006-meetings"></script>
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
-<link rel="stylesheet" href="student-file.css?v=20261231">
-<script src="student-file.js?v=20261231"></script>
+<link rel="stylesheet" href="student-file.css?v=20270101">
+<script src="student-file.js?v=20270101"></script>
 <script src="professional-exam-results-ui.js?v=20261104"></script>
 <link rel="stylesheet" href="request-inbox.css?v=20261230">
 <script src="request-inbox.js?v=20261230"></script>
