@@ -473,7 +473,7 @@ function getGrade(t){
   return t>=settings.gradeA?'A':t>=settings.gradeB?'B':t>=settings.gradeC?'C':'F';
 }
 function pc(t){ return t>=70?'high':t>=50?'mid':'low'; }
-function getStatus(t){ return t>=settings.gradeFail?'ناجح':'راسب'; }
+function getStatus(t){ return t>=settings.gradeFail?'ناجح':'تعثر'; }
 function isExamEntered(g){
   if(!g) return false;
   if(g.examEntered===true) return true;
@@ -916,7 +916,7 @@ function renderStudentTranscriptTab(){
             <td>${getLecturerName(subject.lecturerUserId)}</td>
             <td>${total}/100</td>
             <td><span class="badge badge-${getGrade(total)}">${getGrade(total)}</span></td>
-            <td><span class="badge ${status==='ناجح'?'badge-pass':status==='راسب'?'badge-fail':'badge-warn'}">${status}</span></td>
+            <td><span class="badge ${status==='ناجح'?'badge-pass':status==='تعثر'?'badge-fail':'badge-warn'}">${status}</span></td>
           </tr>`; }).join('')}</tbody>
       </table></div>
     </div>`;
