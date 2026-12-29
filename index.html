@@ -1351,7 +1351,7 @@ async function loadAllFromFirebase(){
         id:key, name:p.name,
         tracks: p.tracks ? Object.entries(p.tracks).map(([tk,t])=>({
           id:tk, name:t.name,
-          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024})) : []
+          batches: t.batches ? Object.entries(t.batches).map(([bk,b])=>({id:bk,name:b.name,year:b.year||2024,startDate:b.startDate||''})) : []
         })) : []
       }));
     }
@@ -1766,7 +1766,7 @@ async function saveProgramsToFirebase(){
       data[pKey].tracks[tKey]={name:t.name, batches:{}};
       t.batches.forEach(b=>{
         const bKey=b.id||'b_'+Date.now();
-        data[pKey].tracks[tKey].batches[bKey]={name:b.name,year:b.year||2024};
+        data[pKey].tracks[tKey].batches[bKey]={name:b.name,year:b.year||2024,startDate:b.startDate||null};
       });
     });
   });
@@ -2067,6 +2067,7 @@ function normalizeFinanceSnapshot(snapshot){
     track:snapshot.track||'',
     batch:snapshot.batch||snapshot.cohortLabel||'',
     paymentPlan:snapshot.paymentPlan||'',
+    clearanceStatus:snapshot.clearanceStatus||'',
     orderStatus:snapshot.orderStatus||snapshot.status||'',
     financeReviewStatus:snapshot.financeReviewStatus||'',
     paymentBehavior:snapshot.paymentBehavior||null,
@@ -5889,7 +5890,8 @@ function renderBatchesList() {
   const [pi,ti]=val.split('_').map(Number); const track=programsData[pi].tracks[ti];
   list.innerHTML=track.batches.length?track.batches.map((b,bi)=>`
     <div class="mgmt-item"><div><div class="mgmt-item-label">👥 دفعة ${b.name}</div>
-      <div class="mgmt-item-sub">السنة: ${b.year}</div></div>
+      <div class="mgmt-item-sub">السنة: ${b.year}</div>
+      <label class="mgmt-item-sub">تاريخ البدء <input type="date" value="${escapeHtml(b.startDate||'')}" onchange="saveCohortStartDate(${pi},${ti},${bi},this)"></label></div>
       <button class="btn btn-danger btn-xs" onclick="deleteBatch(${pi},${ti},${bi})">🗑️</button>
     </div>`).join(''):'<div class="alert alert-warn">لا يوجد دفعات</div>';
 }
@@ -5917,6 +5919,17 @@ async function addBatch() {
   populateBatchFilterDropdown();
   populateSemesterBatchSelect();
   showToast('✓ تم إضافة الدفعة');
+}
+// The start date belongs to the cohort, so every track carrying the same cohort name gets it.
+async function saveCohortStartDate(pi,ti,bi,input){
+  const name=programsData[pi].tracks[ti].batches[bi].name,same=programsData.flatMap(p=>p.tracks).flatMap(t=>t.batches).filter(b=>sameBatchName(b.name,name)),previous=same.map(b=>b.startDate);
+  same.forEach(b=>{b.startDate=input.value;});
+  try{await saveProgramsToFirebase();showToast('✓ تم حفظ تاريخ بدء الدفعة '+name);}
+  catch(e){console.error('Cohort start date error:',e);same.forEach((b,i)=>{b.startDate=previous[i];});input.value=previous[same.indexOf(programsData[pi].tracks[ti].batches[bi])]||'';showToast('⚠️ تعذر حفظ التاريخ');}
+}
+function openCohortDates(batch){
+  navTo('programs',null);switchMgmt('batches',document.querySelector('#mgmtTabs [onclick*="batches"]'));
+  programsData.some((p,pi)=>p.tracks.some((t,ti)=>t.batches.some(b=>sameBatchName(b.name,batch))&&(document.getElementById('batchTrackFilter').value=`${pi}_${ti}`)));renderBatchesList();
 }
 async function deleteBatch(pi,ti,bi) {
   if (!confirm('حذف الدفعة؟')) return;
@@ -8323,8 +8336,8 @@ async function cleanDuplicateStudents(){
 <script src="performance.js?v=20261006-meetings"></script>
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
-<link rel="stylesheet" href="student-file.css?v=20261230">
-<script src="student-file.js?v=20261230"></script>
+<link rel="stylesheet" href="student-file.css?v=20261231">
+<script src="student-file.js?v=20261231"></script>
 <script src="professional-exam-results-ui.js?v=20261104"></script>
 <link rel="stylesheet" href="request-inbox.css?v=20261230">
 <script src="request-inbox.js?v=20261230"></script>
@@ -8360,7 +8373,7 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="graduation-project.css?v=20261018-attendance-import">
 <script src="graduation-project-model.js?v=20261021-six-members"></script>
 <script src="graduation-attendance-import.js?v=20261018"></script>
-<script src="graduates.js?v=20261224"></script>
+<script src="graduates.js?v=20261231"></script>
 <script src="graduation-project-ui.js?v=20261224-projects"></script>
 <link rel="stylesheet" href="graduation-project-admin.css?v=20261021-workspace">
 <script src="graduation-project-admin.js?v=20261224-projects"></script>
