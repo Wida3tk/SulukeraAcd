@@ -1367,13 +1367,25 @@ function renderStudentAccountTab(){
     </div>`;
 }
 
+// What the transcript prints about a course besides its grade: English name, hours, term start and the Thursday of its fifth week.
+const COURSE_HOURS=15;
+function getStudentCourseRecord(subject){
+  const all=Object.entries(dbData.semesters||{}).filter(([key,term])=>key===subject.semesterKey||(term.subjects||[]).includes(subject.key)).map(([,term])=>term).filter(term=>term.startDate);
+  const own=all.filter(term=>(term.batches||[]).some(batch=>sameBatchName(batch,currentUser.data?.batch)));
+  // A course taught to several other cohorts has no certain date for this trainee, so none is printed.
+  const days=(own.length?own:all.length===1?all:[]).map(term=>term.startDate).concat(all.length?[]:subject.startDate||[]).map(day=>String(day).replace(/\//g,'-').slice(0,10)).filter(day=>!Number.isNaN(Date.parse(day))).sort();
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'}),start=days.filter(day=>day<=today).at(-1)||days[0]||'';
+  let end='';if(start){const day=new Date(start+'T00:00:00Z');day.setUTCDate(day.getUTCDate()-day.getUTCDay()+32);end=day.toISOString().slice(0,10);}
+  return {english:SulukeraPosters.english[SulukeraPosters.find(subject.name,subject.courseKey)]||'',hours:COURSE_HOURS,start,end};
+}
 function exportStudentTranscriptCsv(){
   const { st, mySubjects } = getCurrentStudentAcademicData();
-  let csv = 'المقرر,المحاضر,المجموع,التقدير,الحالة\n';
+  let csv = 'المقرر,الاسم بالإنجليزية,المحاضر,تاريخ البدء,تاريخ النهاية,الساعات,المجموع,التقدير,الحالة\n';
   mySubjects.forEach(subject=>{
     const grade = getGrade_data(currentUser.fbKey, subject.key);
     const display = getGradeDisplay(grade);
-    csv += [subject.name, getLecturerName(subject.lecturerUserId), display.total??'—', display.letter, display.status].join(',') + '\n';
+    const record = getStudentCourseRecord(subject);
+    csv += [subject.name, record.english, getLecturerName(subject.lecturerUserId), record.start||'—', record.end||'—', record.hours, display.total??'—', display.letter, display.status].join(',') + '\n';
   });
   const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
@@ -1783,7 +1795,6 @@ function renderStudentExamsTab(){
           <div class="exam-course"><div style="font-size:17px;font-weight:900;color:var(--primary-dark)">${escapeHtml(exam.subjectName||dbData.subjects?.[exam.subjectKey]?.name||'اختبار المقرر')}</div><div style="font-size:12px;color:var(--muted);margin-top:6px">${escapeHtml(exam.lecturerName||getLecturerName(dbData.subjects?.[exam.subjectKey]?.lecturerUserId)||'')}</div><div style="margin-top:8px"><span class="badge badge-info">${escapeHtml(exam.batch||'')}</span>${exam.termLabel?` <span class="badge badge-student">${escapeHtml(exam.termLabel)}</span>`:''}</div></div>
           <div class="exam-time">${to12h(exam.startTime)} إلى ${to12h(exam.endTime)}</div>
         </div>`;}).join('')}</div>`:professionalOnly&&professionalExam?`<div class="exam-schedule-card"><div class="exam-date"><strong style="font-size:16px">الموعد</strong><span style="font-size:11px;margin-top:5px">بتوقيت السعودية</span></div><div class="exam-course"><div style="font-size:17px;font-weight:900;color:var(--primary-dark)">${escapeHtml(professionalExam.title)}</div><div style="font-size:12px;color:var(--muted);margin-top:6px">${escapeHtml(professionalDateText)}</div></div><div class="exam-time">بانتظار الإتاحة</div></div>`:'<div class="empty">لا توجد اختبارات منشورة لمقرراتك حاليًا.</div>'}
-      ${!professionalOnly?'<div class="alert alert-info" style="margin-top:18px;margin-bottom:0">📅 <strong>بداية الفصل القادم: 15 نوفمبر 2026</strong></div>':''}
     </div>`;
   if(blocksExams){secureExamList=[];return;}
   loadSecureStudentExams();
@@ -3157,6 +3168,9 @@ window.addEventListener('load', initFB);
 
 </script>
 <script src="coursework-ui.js?v=20261227-remaining"></script>
+<link rel="stylesheet" href="student-cinema.css?v=20270106">
+<script src="course-posters.js?v=20270106"></script>
+<script src="student-cinema.js?v=20270106"></script>
 <link rel="stylesheet" href="lecturer-grading.css?v=20261011">
 <script src="lecturer-grading.js?v=20261011"></script>
 <script src="faculty-evaluation.js?v=20261021-public-copy"></script>
