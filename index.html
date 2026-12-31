@@ -916,7 +916,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
     <div class="form-row">
       <div class="form-group"><label>الرقم الطلابي <span style="font-size:10px;color:var(--success)">(تلقائي)</span></label>
         <input type="text" id="studentIdField" readonly style="background:var(--bg);color:var(--text-muted);font-family:monospace;font-weight:700;"></div>
-      <div class="form-group"><label>كلمة المرور *</label><input type="password" id="studentPass"></div>
+      <div class="form-group"><label for="studentPass" id="studentPassLabel">كلمة المرور</label><input type="password" id="studentPass" autocomplete="new-password"></div>
     </div>
     <div class="form-row">
       <div class="form-group"><label>البرنامج</label>
@@ -3880,6 +3880,7 @@ function openStudentModal(si=-1) {
   document.getElementById('stdEmail').value=st?.email||'';
   document.getElementById('stdRegDate').value=st?.regDate||new Date().toISOString().split('T')[0];
   document.getElementById('studentPass').value='';
+  document.getElementById('studentPassLabel').textContent=si>=0?'كلمة مرور جديدة (اتركها فارغة إذا لا تريد تغييرها)':'كلمة المرور (اتركها فارغة لتوليدها تلقائيًا)';
   // Populate packages dropdown dynamically
   const pkgSel = document.getElementById('studentPackage');
   if(pkgSel){
@@ -4031,6 +4032,8 @@ async function saveStudent() {
   }
   if(editingStudentIdx>=0&&Array.isArray(students[editingStudentIdx]?.allowedCourseKeys))stdData.allowedCourseKeys=[...students[editingStudentIdx].allowedCourseKeys];
   let pass=document.getElementById('studentPass').value;
+  const typedPassword=pass;
+  if(typedPassword&&typedPassword.length<8) return showToast('⚠️ كلمة المرور يجب ألا تقل عن 8 أحرف');
   let generatedStudentPassword=false;
   if(!financialOnly && editingStudentIdx<0 && !pass){ pass=randomPassword(); generatedStudentPassword=true; }
   const chosenSubjs=Array.from(document.getElementById('studentSubjectsList').selectedOptions).map(o=>parseInt(o.value));
@@ -4092,7 +4095,9 @@ async function saveStudent() {
     const authResult=await saveStudentToFirebase(idx2, pass, previousStudent);
     if(authResult?.reusedAuth){
       generatedStudentPassword=false;
-      showToast('✅ تم ربط حساب الدخول الموجود بسجل المتدرب دون تغيير كلمة المرور');
+      // The account already exists, so a typed password has to be set on it explicitly.
+      if(typedPassword) await secureAdminExamRequest('/admin/student-password',{method:'POST',body:JSON.stringify({username:id,password:typedPassword})});
+      else showToast('✅ تم ربط حساب الدخول الموجود بسجل المتدرب دون تغيير كلمة المرور');
     }
 
     // ── Step 2: تسجيلات الطالب — نضيف الناقص ولا نمس ما له درجات ──
@@ -4115,7 +4120,7 @@ async function saveStudent() {
       studentKey:students[idx2]?._fbKey||'',
       details:`البرنامج: ${selectedProgram||'—'} · الدفعة: ${selectedBatch||'—'}`
     });
-    showToast('✅ تم حفظ السجل في قاعدة البيانات');
+    showToast(typedPassword?'✅ تم حفظ السجل وكلمة المرور':'✅ تم حفظ السجل في قاعدة البيانات');
   } catch(e){
     console.error('Save student error:',e);
     // أعد الحالة المحلية من المصدر حتى لا يظهر طالب لم يُحفظ فعلياً.
