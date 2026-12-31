@@ -2,7 +2,7 @@
 @font-face{font-family:ThmanyahDisplay;src:url(assets/fonts/thmanyah-display-kaf-415.woff2) format('woff2');font-weight:400 700;font-display:swap}
 @font-face{font-family:ThmanyahSans;src:url(assets/fonts/thmanyahsans-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:ThmanyahSans;src:url(assets/fonts/thmanyahsans-Medium.woff2) format('woff2');font-weight:500 700;font-display:swap}
-body.cinema{--cin-bg:#060E24;--cin-panel:#131D3B;--cin-line:#1C2747;--cin-raise:#26335A;--cin-text:#fff;--cin-accent:#F3EBDD;--cin-on:#0A1330;--cin-paper:#F3EBDD;--cin-hover:#32416F;--cin-main-hover:#fff;--cin-dim:#7C88A8;--cin-low:#F0A9AF;--cin-alert:#50101B;--cin-alert-soft:#EBC9CC;--cin-ink:#0A1330;--cin-soft:#B9C2D8;--cin-pad:clamp(18px,4vw,56px);
+body.cinema{--cin-bg:#060E24;--cin-page:#060E24;--cin-panel:#131D3B;--cin-line:#1C2747;--cin-raise:#26335A;--cin-text:#fff;--cin-accent:#F3EBDD;--cin-on:#0A1330;--cin-paper:#F3EBDD;--cin-hover:#32416F;--cin-main-hover:#fff;--cin-dim:#7C88A8;--cin-low:#F0A9AF;--cin-alert:#50101B;--cin-alert-soft:#EBC9CC;--cin-ink:#0A1330;--cin-soft:#B9C2D8;--cin-pad:clamp(18px,4vw,56px);
   background:var(--cin-bg);color:var(--cin-text);font-family:ThmanyahSans,'IBM Plex Sans Arabic',Tahoma,sans-serif}
 .cinema :is(button,input,select,textarea){font-family:inherit}
 .cinema #appTabs{display:none!important}
@@ -357,7 +357,7 @@ div.cin-poster{cursor:default}div.cin-poster:hover svg{transform:none}
 .cin-exams #secureExamArea [style*="3px solid"]{border:0!important;background:#fff!important}
 
 /* النهاري: نفس الصفحات على أبيض. Posters, scenes and the tower keep their own colours; only the tokens change. */
-html[data-theme=day] body.cinema{--cin-bg:#fff;--cin-panel:#F2F4F9;--cin-line:#E1E6F0;--cin-raise:#E3E8F2;--cin-text:#0A1330;--cin-accent:#14285E;--cin-on:#fff;--cin-paper:#F6F0E4;--cin-soft:#4B5670;--cin-hover:#D5DCEA;--cin-main-hover:#0A1330;--cin-dim:#6A7590;--cin-low:#A3202F;--cin-alert:#FBE8E7;--cin-alert-soft:#7A2430}
+html[data-theme=day] body.cinema{--cin-bg:#fff;--cin-page:#EDF2FC;--cin-panel:#F2F4F9;--cin-line:#E1E6F0;--cin-raise:#E3E8F2;--cin-text:#0A1330;--cin-accent:#14285E;--cin-on:#fff;--cin-paper:#F6F0E4;--cin-soft:#4B5670;--cin-hover:#D5DCEA;--cin-main-hover:#0A1330;--cin-dim:#6A7590;--cin-low:#A3202F;--cin-alert:#FBE8E7;--cin-alert-soft:#7A2430}
 html[data-theme=day] .cinema .topbar-logo img{filter:none;mix-blend-mode:multiply}
 html[data-theme=day] .cinema #appScreen .topbar{border-bottom:1px solid var(--cin-line)}
 html[data-theme=day] .cinema .cin-row.is-alert{color:#6B1220}html[data-theme=day] .cinema .cin-row.is-alert .cin-row-side{color:#6B1220}
@@ -373,3 +373,32 @@ html[data-theme=day] .cinema .cin-row.is-alert{color:#6B1220}html[data-theme=day
 .cin-theme button:focus-visible{outline:3px solid var(--cin-accent);outline-offset:-1px}
 /* by day the advisor pages sit on the white page itself, not on a sand frame */
 html[data-theme=day] .cinema:is([data-cin=requests],[data-cin=policies]) #mainContent{padding-block:0;background:none}
+
+/* النهاري: موجة كحلية خلف العنوان وخلفية زرقاء فاتحة. The band hangs from the heading, so a strip or a notice above it never leaves the white heading on a light ground. */
+@media screen{
+html[data-theme=day] body.cinema{--cin-line:#DAE2F2;background:var(--cin-page)}
+html[data-theme=day] .cinema #appScreen{overflow-x:clip}
+html[data-theme=day] .cinema :is(#appScreen,#mainContent){background:none}
+html[data-theme=day] .cinema:not(:has(:is(#secureAttemptPanel,.eth-exam-grid))) :is(.cin-top,.cin-title,#mainContent:not(:has(.cin-top,.cin-title)))::before{content:'';position:absolute;z-index:-1;inset:-600px -100vw var(--wave,-58px);pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 60' preserveAspectRatio='none'%3E%3Cpath fill='%23EDF2FC' d='M0 30C240 70 480 62 720 34S1200-14 1440 30V61H0z'/%3E%3C/svg%3E") center bottom -1px/1440px 44px repeat-x,radial-gradient(60vw 420px at 38% 100%,rgba(63,91,230,.3),transparent),radial-gradient(40vw 360px at 60% 70%,rgba(143,162,245,.12),transparent),linear-gradient(#0C1A4A,#152A6C)}
+html[data-theme=day] .cinema :is(.cin-top,.cin-title,#mainContent){position:relative}
+html[data-theme=day] .cinema .cin-top{--wave:64px}
+html[data-theme=day] .cinema:is([data-cin=courses],[data-cin=grades],[data-cin=more],[data-cin=account]) .cin-title{--wave:-104px}
+html[data-theme=day] .cinema #mainContent:not(:has(.cin-top,.cin-title))::before{inset-block-end:auto;height:760px}
+html[data-theme=day] .cinema :is(.cin-title,.cin-title+.cin-sub,.cin-crumb){color:#fff}
+html[data-theme=day] .cinema:not(:has(:is(#secureAttemptPanel,.eth-exam-grid))) #cinSub button:not([aria-current]){background:rgba(255,255,255,.14);color:#fff}
+html[data-theme=day] .cinema:not(:has(:is(#secureAttemptPanel,.eth-exam-grid))) #cinSub button:not([aria-current]):hover{background:rgba(255,255,255,.26)}
+html[data-theme=day] .cinema #cinSub button[aria-current]{background:#fff;color:#14285E}
+html[data-theme=day] .cinema .cin-title:has(+.cin-sub){--wave:-90px}
+html[data-theme=day] .cinema :is(.cin-plan,.cin-exams,.cin-tower .cin-two,.cin-doc-facts){margin-top:68px}
+html[data-theme=day] .cinema .cin-mark-head{margin-bottom:64px}html[data-theme=day] .cinema .cin-mark-head :is(.cin-mark-total,.cin-mark-total span),html[data-theme=day] .cinema .cin-tower>header span{color:#fff}html[data-theme=day] .cinema .cin-mark-head .is-low{color:#FFC2C6}
+html[data-theme=day] .cinema :is(.cin-page-head,.cin-doc-tools) .cin-btn{background:rgba(255,255,255,.16);color:#fff}html[data-theme=day] .cinema :is(.cin-page-head,.cin-doc-tools) .cin-btn.is-main{background:#fff;color:#14285E}html[data-theme=day] .cinema :is(.cin-doc-sum div,.cin-parts>*){background:#fff}
+html[data-theme=day] .cinema .cin-id{border:1px solid #3A55A6;box-shadow:0 14px 34px -14px rgba(6,14,36,.7)}
+html[data-theme=day] .cinema :is(.cin-tile,.cin-days,.cin-ticket,.cin-box,.cin-term,.cin-stat,.cin-month,.cin-week>div,.cin-past .cin-row){background:#fff;box-shadow:0 10px 28px -18px rgba(20,40,94,.35)}
+html[data-theme=day] .cinema .cin-tile:hover{background:#F6F8FE}
+html[data-theme=day] .cinema .cin-ticket-body::before,html[data-theme=day] .cinema .cin-ticket-body::after{background:var(--cin-page)}
+}
+@media screen and (max-width:899px){
+html[data-theme=day] .cinema .cin-top{--wave:46%}
+html[data-theme=day] .cinema:not(:has(:is(#secureAttemptPanel,.eth-exam-grid))) :is(.cin-top,.cin-title,#mainContent:not(:has(.cin-top,.cin-title)))::before{background-size:480px 30px,auto,auto,auto}
+}
+@media screen and (max-width:600px){html[data-theme=day] .cinema .cin-doc-head .cin-title{--wave:-120px}}
