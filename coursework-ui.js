@@ -62,7 +62,7 @@ async function cwOpenRecording(lessonId){
 async function cwApi(path, body) {
   const user = firebase.auth().currentUser;
   if (!user) throw Error("انتهت جلسة الدخول");
-  const response = await fetch(EXAM_API_BASE + "/coursework" + path, {
+  const response = await steadyFetch(EXAM_API_BASE + "/coursework" + path, {
     method: body ? "POST" : "GET",
     headers: {
       Authorization: "Bearer " + (await user.getIdToken()),

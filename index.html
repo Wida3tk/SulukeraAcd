@@ -304,7 +304,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 .sch-pc{padding:3px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);min-height:44px;}
 .sch-ps{border-radius:5px;padding:4px 6px;font-size:10px;color:white;height:100%;display:flex;flex-direction:column;justify-content:center;}
 </style>
-<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270108"></script>
+<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270109"></script>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-survey">
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
@@ -6337,7 +6337,7 @@ async function saveExamRetake(studentKey){
 async function secureAdminExamRequest(path,options={}){
   const user=firebase.auth().currentUser;
   if(!user) throw new Error('انتهت جلسة الدخول');
-  const response=await (/^(GET)?$/i.test(options.method||'')?steadyFetch:fetch)(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
+  const response=await steadyFetch(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
   const result=await response.json();
   if(!response.ok) throw new Error(result.error||'تعذر الاتصال بخادم الاختبارات');
   return result;
@@ -6379,7 +6379,7 @@ async function saveGraduationConfig(projectId){if(gpAdminItem()?.project.status=
 async function saveGraduationGroup(index,id){const project=gpAdminItem()?.project;if(!project)return;const members=[...document.getElementById(`gp_members_${index}`).selectedOptions].map(option=>option.value),payload={id:id||undefined,projectId:project.id,name:document.getElementById(`gp_name_${index}`).value.trim(),topic:document.getElementById(`gp_group_topic_${index}`).value,supervisorName:document.getElementById(`gp_supervisor_${index}`).value.trim(),meetingAt:graduationSaudiIso(document.getElementById(`gp_meeting_${index}`).value),meetingLink:document.getElementById(`gp_link_${index}`).value.trim(),leaderStudentKey:document.getElementById(`gp_leader_${index}`)?.value||'',members};try{showLoader(true);await secureAdminExamRequest('/admin/graduation-projects/groups',{method:'POST',body:JSON.stringify(payload)});showToast('✅ تم حفظ المجموعة وربط طلابها');await renderGraduationProjectsAdmin()}catch(error){showToast('⚠️ '+error.message)}finally{showLoader(false)}}
 async function saveGraduationRequest(requestId){const box=document.querySelector(`[data-gp-request-id="${requestId}"]`);if(!box)return;const payload={requestId,status:box.querySelector('[data-gp-request-status]').value,adminNote:box.querySelector('[data-gp-request-note]').value.trim()};try{showLoader(true);await secureAdminExamRequest('/admin/graduation-projects/requests',{method:'POST',body:JSON.stringify(payload)});showToast('✅ تم حفظ رد الإدارة');await renderGraduationProjectsAdmin()}catch(error){showToast('⚠️ '+error.message)}finally{showLoader(false)}}
 async function saveGraduationGrade(index,groupId){if(!gpValidateGradeForm(index))return;const payload={groupId,contentScore:document.getElementById(`gp_grade_content_${index}`).value,methodologyScore:document.getElementById(`gp_grade_method_${index}`).value,outputScore:document.getElementById(`gp_grade_output_${index}`).value,presentationScore:document.getElementById(`gp_grade_present_${index}`).value,notes:document.getElementById(`gp_grade_notes_${index}`).value.trim()};try{showLoader(true);const result=await secureAdminExamRequest('/admin/graduation-projects/grade',{method:'POST',body:JSON.stringify(payload)});showToast(`✅ تم اعتماد ${result.total}/100`);await renderGraduationProjectsAdmin()}catch(error){showToast('⚠️ تحقق من أن كل بند ضمن حده الصحيح')}finally{showLoader(false)}}
-async function downloadGraduationFile(id,name){try{const user=firebase.auth().currentUser,response=await fetch(`${EXAM_API_BASE}/graduation-project-files/${id}`,{headers:{Authorization:'Bearer '+await user.getIdToken()}});if(!response.ok)throw new Error('تعذر فتح الملف');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name||'project-file';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(error){showToast('⚠️ '+error.message)}}
+async function downloadGraduationFile(id,name){try{const user=firebase.auth().currentUser,response=await steadyFetch(`${EXAM_API_BASE}/graduation-project-files/${id}`,{headers:{Authorization:'Bearer '+await user.getIdToken()}});if(!response.ok)throw new Error('تعذر فتح الملف');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name||'project-file';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(error){showToast('⚠️ '+error.message)}}
 async function loadLecturerExamResults(){
   const host=document.getElementById('lecturerExamResults');
   if(!host||currentUser?.role!=='lecturer') return;
@@ -6609,7 +6609,7 @@ async function publishExamQuestionDraft(){
   if(!confirm(`اعتماد ونشر اختبار ${exam.subjectName||''} للدفعة ${exam.batch||''}؟`)) return;
   showLoader(true);
   try{
-	    const response=await fetch(EXAM_API_BASE+'/admin/exams',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+await firebaseUser.getIdToken()},body:JSON.stringify({scheduleKey:key,batch:exam.batch,subjectKey:exam.subjectKey,subjectName:exam.subjectName,opensAt,closesAt,durationMinutes:Number(exam.durationMinutes)||120,maxAttempts:exam.maxAttempts===0?0:(Number(exam.maxAttempts)||2),status:'published',questions:examBuilderQuestions})});
+	    const response=await steadyFetch(EXAM_API_BASE+'/admin/exams',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+await firebaseUser.getIdToken()},body:JSON.stringify({scheduleKey:key,batch:exam.batch,subjectKey:exam.subjectKey,subjectName:exam.subjectName,opensAt,closesAt,durationMinutes:Number(exam.durationMinutes)||120,maxAttempts:exam.maxAttempts===0?0:(Number(exam.maxAttempts)||2),status:'published',questions:examBuilderQuestions})});
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||'تعذر نشر الاختبار');
     const activeExceptions=Object.entries(examExceptionsData||{}).filter(([,exception])=>exception?.active&&(!exception.subjectKey||exception.subjectKey===exam.subjectKey));
@@ -8150,19 +8150,23 @@ async function changeStudentPassword(stdIdx){
   if(!canManageAcademicAdmin()) return showToast('⚠️ هذه الصلاحية متاحة للإدارة فقط');
   const student=students[stdIdx];
   if(!student?.id) return showToast('⚠️ تعذر العثور على حساب الطالب');
-  const password=prompt(`أدخل كلمة المرور الجديدة للطالب ${getStudentFullName(student)} (8 أحرف على الأقل):`);
-  if(password===null) return;
-  if(password.length<8) return showToast('⚠️ يجب ألا تقل كلمة المرور عن 8 أحرف');
-  const confirmation=prompt('أعد إدخال كلمة المرور الجديدة للتأكيد:');
-  if(confirmation!==password) return showToast('⚠️ كلمتا المرور غير متطابقتين');
-  if(!confirm(`سيتم تغيير كلمة مرور ${getStudentFullName(student)} الآن. هل تريد المتابعة؟`)) return;
-  showLoader(true);
-  try{
-    await secureAdminExamRequest('/admin/student-password',{method:'POST',body:JSON.stringify({username:student.id,password})});
-    await saveActivityLog({action:'تغيير كلمة مرور طالب',targetType:'student',targetKey:student._fbKey||'',targetLabel:getStudentFullName(student),studentKey:student._fbKey||''});
-    showToast('✅ تم تغيير كلمة المرور بنجاح');
-  }catch(error){console.error('Admin password change error',error);showToast('⚠️ تعذر تغيير كلمة المرور: '+(error.message||'خطأ غير معروف'));}
-  finally{showLoader(false);}
+  // A real form: browser prompt() is blocked in some browsers and fails there without a word.
+  const box=document.createElement('dialog');
+  box.style.cssText='margin:auto;border:0;border-radius:18px;padding:24px;width:min(420px,92vw);font-family:inherit';
+  box.innerHTML=`<form><h3 style="margin:0 0 4px">كلمة مرور ${escapeHtml(getStudentFullName(student))}</h3><p style="margin:0 0 14px;color:var(--text-muted)">الرقم <bdi>${escapeHtml(student.id)}</bdi>. اكتب 8 أحرف أو أكثر.</p><div class="form-group"><label for="newStudentPassword">كلمة المرور الجديدة</label><input id="newStudentPassword" type="text" dir="ltr" minlength="8" maxlength="128" required autocomplete="off" spellcheck="false"></div><p role="alert" style="color:var(--danger);min-height:1.6em;margin:8px 0"></p><div style="display:flex;gap:8px"><button class="btn btn-primary" type="submit">حفظ</button><button class="btn" type="button">إلغاء</button></div></form>`;
+  document.body.appendChild(box);
+  const form=box.querySelector('form'),save=form.querySelector('[type=submit]'),note=form.querySelector('[role=alert]');
+  form.querySelector('[type=button]').onclick=()=>box.remove();
+  box.onclose=()=>box.remove();
+  form.onsubmit=async event=>{
+    event.preventDefault();save.disabled=true;note.textContent='';
+    try{
+      await secureAdminExamRequest('/admin/student-password',{method:'POST',body:JSON.stringify({username:student.id,password:form.elements[0].value})});
+      box.remove();showToast('✅ تم حفظ كلمة المرور');
+      saveActivityLog({action:'تغيير كلمة مرور طالب',targetType:'student',targetKey:student._fbKey||'',targetLabel:getStudentFullName(student),studentKey:student._fbKey||''}).catch(error=>console.error('Activity log error',error));
+    }catch(error){console.error('Admin password change error',error);note.textContent='لم تُحفظ كلمة المرور. أعد المحاولة. ('+(error.message||'خطأ غير معروف')+')';save.disabled=false;}
+  };
+  box.showModal();
 }
 
 async function generateStudentPasswords(){
@@ -8276,12 +8280,12 @@ async function cleanDuplicateStudents(){
 
 
 </script>
-<script src="coursework-ui.js?v=20261125-background-listening"></script>
+<script src="coursework-ui.js?v=20270109"></script>
 <link rel="stylesheet" href="admin-discussions.css?v=20261229">
 <script src="admin-discussions.js?v=20261229"></script>
 <link rel="stylesheet" href="attendance-followup.css?v=20261229">
-<script src="attendance-followup.js?v=20261229"></script>
-<script src="zoom-attendance-admin.js?v=20261229"></script>
+<script src="attendance-followup.js?v=20270109"></script>
+<script src="zoom-attendance-admin.js?v=20270109"></script>
 <script src="student-status-ui.js?v=20261006-status"></script>
 <script src="performance.js?v=20261006-meetings"></script>
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
@@ -8292,7 +8296,7 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="request-inbox.css?v=20261230">
 <script src="request-inbox.js?v=20261230"></script>
 <link rel="stylesheet" href="lecturer-performance.css?v=20261011">
-<script src="lecturer-performance.js?v=20261015-exam-sync"></script>
+<script src="lecturer-performance.js?v=20270109"></script>
 <script src="performance-review.js?v=20261008-survey"></script>
 <script src="performance-obm.js?v=20261007-obm-count-correction"></script>
 <script src="performance-recorded-ops-data.js?v=20261105-ops1"></script>
@@ -8341,7 +8345,7 @@ async function cleanDuplicateStudents(){
 <link rel="stylesheet" href="email-campaigns.css?v=20261227">
 <script src="email-campaigns-ui.js?v=20261227"></script>
 <link rel="stylesheet" href="lecturer-grading-gate.css?v=20261102">
-<script src="lecturer-grading-gate.js?v=20261102"></script>
+<script src="lecturer-grading-gate.js?v=20270109"></script>
 <script src="staff-audit.js?v=20261231"></script>
 <link rel="stylesheet" href="whatsapp-messages.css?v=20261121">
 <script src="whatsapp-model.js?v=20261121"></script>

@@ -318,7 +318,7 @@ tr:hover td{background:#f8faff;}
 .pro-unit-fold .pro-fold-open,.pro-unit-fold[open] .pro-fold-closed{display:none}
 .pro-unit-fold[open] .pro-fold-open{display:inline}
 </style>
-<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270108"></script>
+<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270109"></script>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-student-survey">
 </head>
@@ -679,7 +679,7 @@ async function requestPasswordLink(){
   if(!/^SUL-\d+$/.test(username)){result.textContent='اكتب الرقم الطلابي بهذا الشكل: SUL-001';return;}
   button.disabled=true;result.textContent='';
   try{
-    const response=await steadyFetch(EXAM_API_BASE+'/student-activation/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
+    const response=await steadyFetch(EXAM_API_BASE+'/student-activation/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})},true);
     if(!response.ok)throw new Error('HTTP '+response.status);
     result.textContent='إذا كان الرقم صحيحًا يصلك الرابط على بريدك المسجل خلال دقائق. تفقد البريد غير المرغوب فيه أيضًا، وإذا لم يصلك تواصل مع إدارة سلوكيرا.';
   }catch(error){console.error('Password link error',error);result.textContent='تعذر الإرسال الآن. أعد المحاولة بعد قليل.';}
@@ -1773,7 +1773,7 @@ function renderStudentExamsTab(){
 async function secureExamRequest(path,options={}){
   const user=firebase.auth().currentUser;
   if(!user) throw new Error('انتهت جلسة الدخول');
-  const response=await (/^(GET)?$/i.test(options.method||'')?steadyFetch:fetch)(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
+  const response=await steadyFetch(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
   const result=await response.json();
   if(!response.ok) throw new Error(result.error||'تعذر الاتصال بنظام الاختبارات');
   return result;
@@ -2082,7 +2082,7 @@ function renderStudentPortalTab(tab){
   if(tab==='graduation-project') return renderStudentGraduationProject();
 }
 
-async function downloadStudentGraduationFile(id,name){try{const response=await fetch(`${EXAM_API_BASE}/graduation-project-files/${id}`,{headers:{Authorization:'Bearer '+await firebase.auth().currentUser.getIdToken()}});if(!response.ok)throw new Error();const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{toast('⚠️ تعذر فتح الملف')}}
+async function downloadStudentGraduationFile(id,name){try{const response=await steadyFetch(`${EXAM_API_BASE}/graduation-project-files/${id}`,{headers:{Authorization:'Bearer '+await firebase.auth().currentUser.getIdToken()}});if(!response.ok)throw new Error();const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{toast('⚠️ تعذر فتح الملف')}}
 function renderLecturerPortalTab(tab){
   currentAppTab = tab;
   if(tab==='coursework')return renderAcademicCoursework();
@@ -3138,7 +3138,7 @@ window.addEventListener('load', initFB);
 
 
 </script>
-<script src="coursework-ui.js?v=20261227-remaining"></script>
+<script src="coursework-ui.js?v=20270109"></script>
 <link rel="stylesheet" href="student-cinema.css?v=20270106">
 <script src="course-posters.js?v=20270106"></script>
 <script src="student-cinema.js?v=20270106"></script>
@@ -3171,7 +3171,7 @@ window.addEventListener('load', initFB);
 <link rel="stylesheet" href="platform-announcement.css?v=20261028-centered">
 <script src="platform-announcement.js?v=20261028-corrected"></script>
 <link rel="stylesheet" href="lecturer-grading-gate.css?v=20261102">
-<script src="lecturer-grading-gate.js?v=20261102"></script>
+<script src="lecturer-grading-gate.js?v=20270109"></script>
 <script src="december-exam-notice.js?v=20261208"></script>
 <script src="experimental-exam-graphs.js?v=20261215"></script>
 <link rel="stylesheet" href="home-date-note.css?v=20261228-choice">

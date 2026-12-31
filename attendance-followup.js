@@ -6,7 +6,7 @@ async function attendanceFollowupLoad(refresh) {
   if (state.actor !== actor) Object.assign(state, { actor, data: null, view: 'lectures', batch: '', subject: '', recent: true, onlyNeeds: false, open: '' });
   if (!state.data || refresh) {
     const loading = (async () => {
-      const response = await fetch(EXAM_API_BASE + '/admin/zoom-attendance', { headers: { Authorization: 'Bearer ' + await firebase.auth().currentUser.getIdToken() } });
+      const response = await steadyFetch(EXAM_API_BASE + '/admin/zoom-attendance', { headers: { Authorization: 'Bearer ' + await firebase.auth().currentUser.getIdToken() } });
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'تعذر تحميل الحضور');
       return data;

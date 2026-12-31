@@ -1,9 +1,10 @@
 // The login card on its four pages: works by keyboard and phone, sends students to their own page, and asks for a new password link.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true}),context=await browser.newContext({viewport:{width:1280,height:820}}),page=await context.newPage(),errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));let mode='ok',reset=true,drops=0;
+ const browser=await chromium.launch({channel:'msedge',headless:true}),context=await browser.newContext({viewport:{width:1280,height:820}}),page=await context.newPage(),errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));let mode='ok',reset=true,drops=0,healthDrops=0;
  await context.route('**/*',route=>{const url=new URL(route.request().url());
   if(url.pathname.startsWith('/student-activation')){const body=route.request().postDataJSON();asked.push([url.pathname,body]);if(drops-->0)return route.abort('connectionreset');if(mode!=='ok')return route.fulfill({status:mode==='dead'?404:500,json:{error:mode==='dead'?'ACTIVATION_INVALID':'X'}});return route.fulfill({json:url.pathname.endsWith('forgot')?{accepted:true}:{firstName:'سارة',username:'SUL-9001',reset}});}
+  if(url.pathname==='/health'){asked.health=(asked.health||0)+1;return healthDrops-->0?route.abort('connectionreset'):route.fulfill({json:{ok:true}});}
   if(url.hostname==='app.test'){const file=path.resolve(url.pathname.slice(1)||'index.html');return fs.existsSync(file)?route.fulfill({body:fs.readFileSync(file),contentType:({'.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)]||'text/html'}):route.abort();}
   if(url.hostname==='www.gstatic.com')return route.fulfill({contentType:'text/javascript',body:"window.firebase=window.firebase||{initializeApp(){},auth(){return {currentUser:null,onAuthStateChanged(){},signInWithEmailAndPassword:async()=>{throw Error('invalid')},signOut:async()=>{}}},database(){return {ref(){return {on(){},off(){},get:async()=>({exists:()=>false,val:()=>null})}}}}}"});return route.abort();});
  fs.mkdirSync('.tools',{recursive:true});
