@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>تفعيل الحساب | سلوكيرا</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:grid;place-items:center;padding:20px;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#020716;background:linear-gradient(135deg,#001442,#001d6e 60%,#0d40fc)}
+main{width:100%;max-width:440px;padding:36px 30px;background:#fff;border-radius:20px;box-shadow:0 30px 70px rgba(0,0,0,.3)}
+img{display:block;width:190px;max-width:75%;margin:0 auto 26px}
+h1{font-size:22px;margin-bottom:8px}p{color:#4a5580;font-size:15px;line-height:1.9}
+.id{display:flex;justify-content:space-between;margin:20px 0;padding:14px 16px;border-radius:12px;background:#f0f4ff;font-size:14px}.id b{direction:ltr;font-size:17px;color:#0d40fc}
+label{display:block;margin:0 0 6px;font-size:14px;font-weight:600}
+input[type=password],input[type=text]{width:100%;margin-bottom:16px;padding:13px 14px;border:1.5px solid #8090bb;border-radius:10px;font:16px inherit;font-family:inherit}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #55d7ff;outline-offset:2px}
+.show{display:flex;align-items:center;gap:8px;margin-bottom:18px;font-weight:400}
+button,.go{display:block;width:100%;padding:14px;border:0;border-radius:10px;background:#0d40fc;color:#fff;font:700 16px inherit;font-family:inherit;text-align:center;text-decoration:none;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+#error{margin-top:14px;color:#b42336;font-weight:600}.go{margin-top:22px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<img src="assets/sulukera-logo.png" alt="سلوكيرا">
+<section id="loading"><p role="status">جاري التحقق من الرابط…</p></section>
+<form id="form" hidden>
+<h1 id="hello"></h1><p>اختر كلمة مرور من 8 أحرف على الأقل، وستدخل بها مع رقمك الطلابي.</p>
+<div class="id"><span>رقمك الطلابي</span><b id="username"></b></div>
+<input type="text" id="account" autocomplete="username" hidden>
+<label for="password">كلمة المرور</label><input type="password" id="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+<label for="confirm">تأكيد كلمة المرور</label><input type="password" id="confirm" minlength="8" maxlength="128" autocomplete="new-password" required>
+<label class="show"><input type="checkbox" id="show"> إظهار كلمة المرور</label>
+<button id="submit">تفعيل الحساب</button><p id="error" role="alert" hidden></p>
+</form>
+<section id="done" hidden><h1 tabindex="-1">تم تفعيل حسابك</h1><p>احتفظ برقمك الطلابي، فهو اسم المستخدم للدخول.</p><div class="id"><span>رقمك الطلابي</span><b id="doneName"></b></div><a class="go" href="./">الدخول إلى المنصة</a></section>
+<section id="invalid" hidden><h1 tabindex="-1">الرابط غير صالح</h1><p>انتهت صلاحية الرابط أو استُخدم من قبل. إذا سبق تفعيل حسابك يمكنك الدخول مباشرة، وإلا تواصل مع إدارة سلوكيرا لإرسال رابط جديد.</p><a class="go" href="./">صفحة الدخول</a></section>
+<section id="offline" hidden><h1 tabindex="-1">تعذر الاتصال</h1><p>تأكد من الإنترنت ثم أعد المحاولة، ورابطك ما زال صالحًا.</p><button type="button" onclick="location.reload()">إعادة المحاولة</button></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),token=location.hash.slice(1),api='https://sulukera-exams.ro7e-entaa.workers.dev/student-activation';
+function show(id){for(const s of ['loading','form','done','invalid','offline'])$(s).hidden=s!==id;$(id).querySelector('[tabindex]')?.focus();}
+async function call(body){const r=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...body})}),data=await r.json();if(!r.ok)throw Error(data.error);return data;}
+const linkIsDead=error=>/^(ACTIVATION_INVALID|STUDENT_NOT_FOUND|STUDENT_INACTIVE|INVALID_STUDENT)$/.test(error.message);
+call({}).then(data=>{$('hello').textContent='أهلًا '+data.firstName;$('username').textContent=$('doneName').textContent=$('account').value=data.username;show('form');}).catch(error=>show(linkIsDead(error)?'invalid':'offline'));
+$('show').onchange=e=>{$('password').type=$('confirm').type=e.target.checked?'text':'password';};
+$('form').onsubmit=async event=>{
+  event.preventDefault();const fail=text=>{$('error').textContent=text;$('error').hidden=false;};$('error').hidden=true;
+  if($('password').value!==$('confirm').value)return fail('كلمتا المرور غير متطابقتين.');
+  $('submit').disabled=true;
+  try{await call({password:$('password').value});history.replaceState(null,'',location.pathname);show('done');}
+  catch(error){if(linkIsDead(error))show('invalid');else fail('تعذر التفعيل الآن. أعد المحاولة بعد قليل.');}
+  finally{$('submit').disabled=false;}
+};
+</script>
+</body>
+</html>

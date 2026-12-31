@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="academic-policy.js?v=20261115-active-term"></script>
+<script src="academic-policy.js?v=20261231-shared-batches"></script>
 <script src="grade-result-policy.js?v=20261229-completed-average"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <script src="productivity-ledger.js?v=20261006-meetings"></script>
@@ -1380,6 +1380,7 @@ async function loadAllFromFirebase(){
         semesterKey:s.semesterKey||'',
         sourceSubjectKey:s.sourceSubjectKey||'',
         courseKey:s.courseKey||'',
+        sharedBatches:s.sharedBatches||null,
         startDate:s.startDate||'',
         endDate:s.endDate||'',
         semesterNo:Number(s.semesterNo)||0,
@@ -2188,6 +2189,7 @@ async function syncStudentFinanceFromOper(stdIdx){
     showToast('⚠️ '+(e?.message||'تعذرت مزامنة Oper'));
   }
 }
+function examServesStudent(exam,student){return SulukeraAcademicPolicy.servesBatch({...subjects.find(subject=>subject._fbKey===(exam.subject_key||exam.subjectKey)),batch:exam.batch},student?.batch);}
 function studentEligibleForOffering(student,subject){
   if(!SulukeraAcademicPolicy.subjectAllowed(student,subject))return false;
   if(sameBatchName(student?.batch,'Q3-26')&&sameBatchName(subject?.batch,'Q3-26')&&
@@ -6299,7 +6301,7 @@ async function buildCompatibleExamDashboard(examId){
   examAdminResultsData=resultRows;
   const subject=subjects.find(item=>item._fbKey===exam.subject_key);
   let eligibleStudents=subject?getSubjectStudentIdxs(subject).map(index=>students[index]).filter(Boolean):students.filter(student=>sameBatchName(student.batch,exam.batch));
-  eligibleStudents=eligibleStudents.filter(student=>SulukeraStudentAccount.isActive(student)&&sameBatchName(student.batch,exam.batch));
+  eligibleStudents=eligibleStudents.filter(student=>SulukeraStudentAccount.isActive(student)&&examServesStudent(exam,student));
   const resultMap=new Map(resultRows.filter(row=>row.exam_id===examId).map(row=>[row.student_key,row]));
   const studentRows=eligibleStudents.map(student=>{const row=resultMap.get(student._fbKey),best=row?.best_score===null||row?.best_score===undefined?null:Number(row.best_score),submitted=best!==null||Boolean(row?.last_submitted_at);const exception=examExceptionsData?.[student._fbKey];return {studentKey:student._fbKey,attemptCount:Number(row?.attempt_count)||0,submittedCount:submitted?1:0,activeCount:0,bestScore:Number.isFinite(best)?best:null,lastSubmittedAt:row?.last_submitted_at||null,hasException:Boolean(exception?.active&&(!exception.subjectKey||exception.subjectKey===exam.subject_key))};});
   const submitted=studentRows.filter(row=>row.submittedCount),passed=submitted.filter(row=>row.bestScore>=16),bands=[{label:'18–20',min:18,max:20,count:0},{label:'16–<18',min:16,max:18,count:0},{label:'12–<16',min:12,max:16,count:0},{label:'أقل من 12',min:0,max:12,count:0}];
@@ -6489,7 +6491,7 @@ async function syncEvaluatedExamResults(options={}){
 async function syncStudentExamExceptionToService(student,exception){
   if(!student?._fbKey||currentUser?.role!=='admin') return 0;
   const exams=(await secureAdminExamRequest('/admin/exams')).exams||[];
-  const matching=exams.filter(exam=>sameBatchName(exam.batch,student.batch)&&SulukeraAcademicPolicy.exceptionApplies(exception,student,exam.subject_key,semestersData));
+  const matching=exams.filter(exam=>examServesStudent(exam,student)&&SulukeraAcademicPolicy.exceptionApplies(exception,student,exam.subject_key,semestersData));
   for(const exam of matching){
     // تاريخ العودة تنبيه للإدارة وليس فتحًا تلقائيًا للاختبار.
     // لا يُفتح الاستثناء إلا عند تحديد نافذة آمنة صراحةً من الإدارة.
@@ -6618,7 +6620,7 @@ async function publishExamQuestionDraft(){
     const activeExceptions=Object.entries(examExceptionsData||{}).filter(([,exception])=>exception?.active&&(!exception.subjectKey||exception.subjectKey===exam.subjectKey));
     for(const [studentKey,exception] of activeExceptions){
       const student=students.find(item=>item._fbKey===studentKey);
-      if(student&&sameBatchName(student.batch,exam.batch)) await syncStudentExamExceptionToService(student,exception);
+      if(student&&examServesStudent(exam,student)) await syncStudentExamExceptionToService(student,exception);
     }
     saveExamQuestionDraft();
     showToast(`✅ تم نشر الاختبار بأمان · ${result.questionCount} سؤال · ${result.total}/20`);
@@ -8290,7 +8292,7 @@ async function cleanDuplicateStudents(){
 <script src="professional-attendance-history.js?v=20261011-replace"></script>
 <link rel="stylesheet" href="professional-exam-results.css?v=20261014">
 <link rel="stylesheet" href="student-file.css?v=20270101">
-<script src="student-file.js?v=20270101"></script>
+<script src="student-file.js?v=20270102"></script>
 <script src="professional-exam-results-ui.js?v=20261104"></script>
 <link rel="stylesheet" href="request-inbox.css?v=20261230">
 <script src="request-inbox.js?v=20261230"></script>

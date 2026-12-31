@@ -21,6 +21,8 @@
     const plans=Array.isArray(subject?.eligiblePlans)?subject.eligiblePlans:[];
     return !plans.length||plans.includes(plan);
   }
+  // An offering belongs to its own batch and to any batch studying it in the same lectures.
+  const servesBatch=(subject,batch)=>!!normalize(batch)&&[subject?.batch,...Object.values(subject?.sharedBatches||{})].some(item=>normalize(item)===normalize(batch));
   function projectStage(student,semesters={},subjects={},packages={},today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})){
     const plan=resolvePlan(student,packages),limit=semesterLimit(plan),batch=normalize(student?.batch);
     if(!limit||!batch)return false;
@@ -59,7 +61,7 @@
       const graded=candidates.filter(s=>hasRecordedGrade(gradeFor(s)));
       // Conflicting graded attempts require review; never silently discard a grade.
       const retained=graded.length>1?graded:[graded[0]||candidates.find(s=>normalize(s.batch)===normalize(student?.batch))||candidates[0]];
-      for(const subject of retained)result.push({...subject,_withinPlan:normalize(subject.batch)===normalize(student?.batch)||!!subject.courseKey&&ownKeys.has(subject.courseKey),_duplicateGradeReview:graded.length>1});
+      for(const subject of retained)result.push({...subject,_withinPlan:servesBatch(subject,student?.batch)||!!subject.courseKey&&ownKeys.has(subject.courseKey),_duplicateGradeReview:graded.length>1});
     }
     return result;
   }
@@ -75,5 +77,5 @@
     const target=subjectKey?terms.find(([,term])=>(term.subjects||[]).includes(subjectKey)):terms.find(([,term])=>term.startDate<=today&&term.endDate>=today);
     return !!target&&target[0]===origin[0];
   }
-  root.SulukeraAcademicPolicy={resolvePlan,semesterLimit,subjectSemester,subjectAllowed,projectStage,hasRecordedGrade,canonicalSubjects,exceptionApplies};
+  root.SulukeraAcademicPolicy={resolvePlan,semesterLimit,subjectSemester,subjectAllowed,servesBatch,projectStage,hasRecordedGrade,canonicalSubjects,exceptionApplies};
 })(globalThis);
