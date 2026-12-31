@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>تفعيل الحساب | سلوكيرا</title>
 <style>*{box-sizing:border-box}body{margin:0}#loginScreen .show{display:flex;align-items:center;gap:8px;font-weight:400}#loginScreen .show input{width:18px;height:18px}</style>
-<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270108"></script>
+<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270109"></script>
 </head>
 <body>
 <div id="loginScreen"><main class="login-card">
@@ -29,7 +29,7 @@
 <script>
 const $=id=>document.getElementById(id),token=location.hash.slice(1),api='https://sulukera-exams.ro7e-entaa.workers.dev/student-activation';
 function show(id){for(const s of ['loading','form','done','invalid','offline'])$(s).hidden=s!==id;$(id).querySelector('[tabindex]')?.focus();}
-async function call(body){const r=await (body.password===undefined?steadyFetch:fetch)(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...body})}),data=await r.json();if(!r.ok)throw Error(data.error);return data;}
+async function call(body){const r=await steadyFetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...body})},body.password===undefined),data=await r.json();if(!r.ok)throw Error(data.error);return data;}
 const linkIsDead=error=>/^(ACTIVATION_INVALID|STUDENT_NOT_FOUND|STUDENT_INACTIVE|INVALID_STUDENT)$/.test(error.message);
 call({}).then(data=>{$('hello').textContent='أهلًا '+data.firstName;$('username').textContent=$('doneName').textContent=$('account').value=data.username;if(data.reset){$('submit').textContent='حفظ كلمة المرور';$('doneTitle').textContent='تم حفظ كلمة المرور';document.title='كلمة مرور جديدة | سلوكيرا';}show('form');}).catch(error=>show(linkIsDead(error)?'invalid':'offline'));
 $('show').onchange=e=>{$('password').type=$('confirm').type=e.target.checked?'text':'password';};

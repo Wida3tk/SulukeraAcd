@@ -49,7 +49,7 @@ async function renderLecturerPerformance(force=false){
  }
  if((!lpExtra||force)&&!lpLoading){lpLoading=true;lpPaint();try{
    const token=await firebase.auth().currentUser.getIdToken();
-   const response=await fetch(EXAM_API_BASE+'/admin/lecturer-performance',{headers:{Authorization:'Bearer '+token}});
+   const response=await steadyFetch(EXAM_API_BASE+'/admin/lecturer-performance',{headers:{Authorization:'Bearer '+token}});
    if(!response.ok)throw Error('تعذر تحميل مواعيد المحاضرات وبيانات الدخول');lpExtra=await response.json();lpError='';
   }catch(e){lpError=e.message;}finally{lpLoading=false;}}
  lpPaint();
