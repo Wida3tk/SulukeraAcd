@@ -19,6 +19,7 @@ import {discoverNightlyRecordings,processNightlyRecordingQueue,nightlyRecordingS
 import { handleLecturerSurvey } from "./lecturer-survey.js";
 import {handleStudentPreview} from './student-preview.js';
 import {handleEmailCampaigns} from './email-campaigns.js';
+import {handleAdminActivation,handlePublicActivation} from './student-activation.js';
 import "../../academic-policy.js";
 import "../../student-account-policy.js";
 import { handleCoursework, retryPendingCoursework } from "./coursework.js";
@@ -162,9 +163,10 @@ async function eligibleStudentKeys(subjectKey, batch, token) {
     }
     return keys;
   }
-  const [enrollments, students] = await Promise.all([
+  const [enrollments, students, subject] = await Promise.all([
     firebaseRead("enrollments", token),
     firebaseRead("students", token),
+    firebaseRead(`subjects/${subjectKey}`, token),
   ]);
   const keys = new Set();
   for (const enrollment of Object.values(enrollments || {})) {
@@ -172,12 +174,7 @@ async function eligibleStudentKeys(subjectKey, batch, token) {
       continue;
     const student = students?.[enrollment.studentKey];
     if (!student || !SulukeraStudentAccount.isActive(student)) continue;
-    if (
-      batch &&
-      String(student.batch || "")
-        .trim()
-        .toLowerCase() !== String(batch).trim().toLowerCase()
-    )
+    if (batch && !globalThis.SulukeraAcademicPolicy.servesBatch({ ...subject, batch }, student.batch))
       continue;
     keys.add(enrollment.studentKey);
   }
@@ -298,6 +295,9 @@ async function adminChangeStudentPassword(request, env, auth) {
     password = String(body.password || "");
   if (!/^sul-\d+$/i.test(username) || password.length < 8)
     fail("INVALID_PASSWORD_REQUEST");
+  return setStudentPassword(env, username, password);
+}
+async function setStudentPassword(env, username, password) {
   const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(username),
@@ -881,11 +881,11 @@ async function studentContext(auth) {
   for(const subjectKey of subjectKeys) {
     if(!globalThis.SulukeraAcademicPolicy.subjectAllowed(student,academicSubjects?.[subjectKey],academicPackages||{})) subjectKeys.delete(subjectKey);
   }
-  return { studentKey: auth.profile.studentKey, student, subjectKeys };
+  return { studentKey: auth.profile.studentKey, student, subjectKeys, subjects: academicSubjects || {} };
  
 }
 export async function studentExams(env, auth, previewContext=null) {
-  const { studentKey, student, subjectKeys } = previewContext||await studentContext(auth);
+  const { studentKey, student, subjectKeys, subjects } = previewContext||await studentContext(auth);
   const exams = (
     await env.DB.prepare(
       `SELECT e.*, x.opens_at exception_opens_at,x.closes_at exception_closes_at,x.duration_minutes exception_duration,x.extra_attempts,x.active exception_active FROM exams e LEFT JOIN exam_exceptions x ON x.exam_id=e.id AND x.student_key=? WHERE e.status='published' ORDER BY e.opens_at`,
@@ -896,10 +896,7 @@ export async function studentExams(env, auth, previewContext=null) {
     (exam) =>
       subjectKeys.has(exam.subject_key) &&
       (isProfessionalSubject(exam.subject_key) ||
-        String(exam.batch).trim().toLowerCase() ===
-          String(student.batch || "")
-            .trim()
-            .toLowerCase()) &&
+        globalThis.SulukeraAcademicPolicy.servesBatch({ ...subjects?.[exam.subject_key], batch: exam.batch }, student.batch)) &&
       !(
         exam.exception_active &&
         !exam.exception_opens_at &&
@@ -947,7 +944,7 @@ export async function studentExams(env, auth, previewContext=null) {
   });
 }
 async function startAttempt(request, env, auth, examId) {
-  const { studentKey, student, subjectKeys } = await studentContext(auth);
+  const { studentKey, student, subjectKeys, subjects } = await studentContext(auth);
   const exam = await env.DB.prepare(
     `SELECT e.*,x.opens_at exception_opens_at,x.closes_at exception_closes_at,x.duration_minutes exception_duration,x.extra_attempts,x.active exception_active FROM exams e LEFT JOIN exam_exceptions x ON x.exam_id=e.id AND x.student_key=? WHERE e.id=? AND e.status='published'`,
   )
@@ -957,10 +954,7 @@ async function startAttempt(request, env, auth, examId) {
     !exam ||
     !subjectKeys.has(exam.subject_key) ||
     (!isProfessionalSubject(exam.subject_key) &&
-      String(exam.batch).trim().toLowerCase() !==
-        String(student.batch || "")
-          .trim()
-          .toLowerCase())
+      !globalThis.SulukeraAcademicPolicy.servesBatch({ ...subjects[exam.subject_key], batch: exam.batch }, student.batch))
   )
     fail("EXAM_NOT_FOUND", 404);
   if (
@@ -1178,6 +1172,8 @@ export default {
       if(media)return media;
       const monthly=await handleMonthlyReport(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env))});
       if(monthly)return monthly;
+      const activation=await handlePublicActivation(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env)),setPassword:(username,password)=>setStudentPassword(env,username,password)});
+      if(activation){const response=reply(request,activation);response.headers.set('Cache-Control','private, no-store');return response;}
       const auth = await authenticate(request);
       if(path==='/admin/whatsapp/project-students'&&request.method==='GET')return reply(request,await whatsappProjectStudents(env,auth));
       completeAudit=await beginStaffAudit(request,auth,async(key,entry)=>{
@@ -1223,6 +1219,8 @@ export default {
       }
       const lecturerSurvey=await handleLecturerSurvey(request,env,auth,path,{firebaseRead});
       if(lecturerSurvey){const response=reply(request,lecturerSurvey.data);response.headers.set('Cache-Control','private, no-store');return response;}
+      const adminActivation=await handleAdminActivation(request,env,auth,path,{firebaseRead});
+      if(adminActivation){const response=reply(request,adminActivation);response.headers.set('Cache-Control','private, no-store');return response;}
       const emailCampaign=await handleEmailCampaigns(request,env,auth,path,{firebaseRead});
       if(emailCampaign){const response=reply(request,emailCampaign.data);response.headers.set('Cache-Control','private, no-store');return response;}
       const revenue=await handleRevenue(request,env,auth,path);

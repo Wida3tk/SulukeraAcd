@@ -20,7 +20,7 @@ export async function resolveStudentPreview(params,auth,ctx){
  const allowed=new Set([...enrolled].filter(k=>root.subjects[k]&&SulukeraAcademicPolicy.subjectAllowed(student,root.subjects[k],root.packages)));
  const professional=enrollment?.status==='active'||!enrollment&&(student.planType==='PROFESSIONAL'||String(student.batch).startsWith('PRO-'));
  if(professional)allowed.add('professional_organizational_behavior_final');
- const resolved={student,studentKey,subjectKeys:allowed},fake={...auth,profile:{role:'student',studentKey,accountStatus:profile?.accountStatus||student.accountStatus}};
+ const resolved={student,studentKey,subjectKeys:allowed,subjects:root.subjects||{}},fake={...auth,profile:{role:'student',studentKey,accountStatus:profile?.accountStatus||student.accountStatus}};
  return {root,key,student,active,enrollment:enrollment||{selectedTracks:{track_1:true}},professional,resolved,fake,allowed,enrolled};
 }
 export async function handleStudentPreview(request,env,auth,path,ctx){

@@ -94,7 +94,15 @@ function studentFileCourseRow(course,stdIdx){
 }
 function studentFileActions(stdIdx){
   const button=(label,action,tone='')=>`<button type="button" class="btn btn-sm ${tone}" onclick="${action}(${stdIdx})">${label}</button>`;
-  return button('كشف الدرجات','openGradeReportModal','btn-primary')+(canEditStudentRecord()?button(isFinanceRole()?'تحديث المالية':'تعديل البيانات','openStudentModal'):'')+(canManageAcademicAdmin()?button('حالة الحساب','openStudentStatusModal')+button('كلمة المرور','changeStudentPassword'):'');
+  return button('كشف الدرجات','openGradeReportModal','btn-primary')+(canEditStudentRecord()?button(isFinanceRole()?'تحديث المالية':'تعديل البيانات','openStudentModal'):'')+(canManageAcademicAdmin()?button('حالة الحساب','openStudentStatusModal')+button('كلمة المرور','changeStudentPassword')+(currentUser?.role==='admin'?button('رابط التفعيل','sendStudentActivation'):''):'');
+}
+async function sendStudentActivation(stdIdx){
+  const student=students[stdIdx],call=send=>secureAdminExamRequest('/admin/student-activation',{method:'POST',body:JSON.stringify({studentKey:student._fbKey,send})});
+  try{
+    const info=await call(false),before=info.activatedAt?`\nفُعّل الحساب سابقًا في ${studentFileDate(info.activatedAt)}، والرابط الجديد يغيّر كلمة المرور.`:info.lastSentAt?`\nأُرسل رابط سابق في ${studentFileDate(info.lastSentAt)} وسيتوقف عن العمل.`:'';
+    if(!confirm(`إرسال رابط التفعيل إلى ${info.name} على ${info.to}؟${before}`))return;
+    await call(true);showToast('✅ أُرسل رابط التفعيل');
+  }catch(error){const known={STUDENT_INACTIVE:'حساب الطالب غير فعّال',STUDENT_EMAIL_MISSING:'لا يوجد بريد صحيح في ملف الطالب',FORBIDDEN:'لا تملكين صلاحية الإرسال'};showToast('⚠️ '+(known[error.message]||'تعذر إرسال رابط التفعيل'));}
 }
 const STUDENT_FILE_TERMS=['الأول','الثاني','الثالث','الرابع','الخامس','السادس'];
 function studentFileDate(value,options={day:'numeric',month:'long',year:'numeric'}){const parsed=new Date(/^\d{4}-\d\d-\d\d$/.test(value||'')?`${value}T12:00:00Z`:value);return value&&Number.isFinite(parsed.getTime())?parsed.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{...options,timeZone:'Asia/Riyadh'}):'';}

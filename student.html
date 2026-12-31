@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="academic-policy.js?v=20261213-project-scope"></script>
+<script src="academic-policy.js?v=20261231-shared-batches"></script>
 <script src="grade-result-policy.js?v=20261229-completed-average"></script>
 <script src="student-account-policy.js?v=20261012-withdrawn-roster"></script>
 <style>
@@ -1183,10 +1183,10 @@ function renderStudentCoursesTab(){
           <tr class="${stage==='planned'?'course-row-planned':''}">
             <td>${index+1}</td>
             <td><strong>${subject.name}</strong></td>
-            <td>${subject.batch||st.batch||'—'}</td>
+            <td>${subject._withinPlan?st.batch:(subject.batch||st.batch||'—')}</td>
             <td>${stage==='planned'?'يحدد عند فتح المقرر':getLecturerName(subject.lecturerUserId)}</td>
             <td><span class="badge ${stageMeta.className}">${stageMeta.label}</span></td>
-            <td><span class="badge ${subject.batch && !sameBatchName(subject.batch, st.batch)?'badge-warn':'badge-pass'}">${subject.batch && !sameBatchName(subject.batch, st.batch)?'استثنائي من دفعة أخرى':'ضمن الخطة'}</span></td>
+            <td><span class="badge ${subject.batch && !subject._withinPlan?'badge-warn':'badge-pass'}">${subject.batch && !subject._withinPlan?'استثنائي من دفعة أخرى':'ضمن الخطة'}</span></td>
           </tr>`}).join('')}</tbody>
       </table></div>
     </div>`;
@@ -1656,7 +1656,7 @@ function getStudentScheduleSlots(student=currentUser?.data){
   if(!student) return [];
   const weekly = Object.values(dbData.schedule?.weekly||{}).filter(isCurrentAcademicScheduleSlot);
   const projectStage=isGraduationProjectStageStudent(student),enrolled=new Set(Object.values(dbData.enrollments||{}).filter(item=>item?.studentKey===currentUser?.fbKey&&item?.status!=='inactive').map(item=>item.subjectKey));
-  const matched = weekly.filter(slot=>normalizeBatchName(slot.batch)===normalizeBatchName(student.batch)&&SulukeraAcademicPolicy.subjectAllowed(student,dbData.subjects?.[slot.subjectKey]||{},dbData.packages||{})&&(!projectStage||enrolled.has(slot.subjectKey)));
+  const matched = weekly.filter(slot=>SulukeraAcademicPolicy.servesBatch({...dbData.subjects?.[slot.subjectKey],batch:slot.batch},student.batch)&&SulukeraAcademicPolicy.subjectAllowed(student,dbData.subjects?.[slot.subjectKey]||{},dbData.packages||{})&&(!projectStage||enrolled.has(slot.subjectKey)));
   if(matched.length) return sortScheduleSlots(matched);
   return [];
 }
@@ -1743,7 +1743,7 @@ function getStudentExamSchedules(){
   const subjectKeys=new Set(getStudentSubjects(currentUser.fbKey).map(subject=>subject.key));
   return Object.entries(dbData.examSchedules||{})
     .map(([key,exam])=>({key,...exam}))
-    .filter(exam=>exam.published!==false && (!exam.visibleFrom||Date.now()>=Date.parse(exam.visibleFrom)) && sameBatchName(exam.batch,student.batch) && subjectKeys.has(exam.subjectKey))
+    .filter(exam=>exam.published!==false && (!exam.visibleFrom||Date.now()>=Date.parse(exam.visibleFrom)) && SulukeraAcademicPolicy.servesBatch({...dbData.subjects?.[exam.subjectKey],batch:exam.batch},student.batch) && subjectKeys.has(exam.subjectKey))
     .sort((a,b)=>`${a.date||''}T${a.startTime||''}`.localeCompare(`${b.date||''}T${b.startTime||''}`));
 }
 function formatExamDate(dateValue){
