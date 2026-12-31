@@ -112,14 +112,33 @@
   const joinButton=x=>x.link?link(x.today?'دخول المحاضرة':'رابط المحاضرة',x.link,'is-main'):'';
   function hero(x,eyebrow,title,actions,facts='',extra=''){return `<section class="cin-hero" style="--ground:${P.colors(x?x.art:-1,x?.term)[0]};--deep:${P.colors(x?x.art:-1,x?.term)[1]}"><div class="cin-hero-art">${scene(x?x.art:-1,x?.term)}</div><div class="cin-hero-text">${extra}${eyebrow?`<p>${eyebrow}</p>`:''}<h1>${title}</h1>${facts}<div class="cin-actions">${actions}</div></div></section>`;}
 
+  // The average covers completed courses only; null when there are none.
+  const mean=done=>done.length?Math.round(done.reduce((a,x)=>a+x.total,0)/done.length*10)/10:null;
+
   /* ---------- home ---------- */
   const licence=student=>getStudentPlanType(student)||'';
   const facts=pairs=>`<dl class="cin-facts">${pairs.filter(([,v])=>v).map(([k,v])=>`<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>`;
-  function homeHero(list){
-    const student=currentUser.data,term=currentTerm(list),face=term?.items[0],project=isGraduationProjectStageStudent(student),graduate=joined()||project&&typeof graduationNoticeData!=='undefined'&&graduationCompleted(graduationNoticeData);
+  function homeTop(list,next){
+    const student=currentUser.data,term=currentTerm(list),project=isGraduationProjectStageStudent(student),graduate=joined()||project&&typeof graduationNoticeData!=='undefined'&&graduationCompleted(graduationNoticeData);
     const stage=graduate?'مبارك التخرج':project?'مشروع التخرج':term?termName(term.no):'';
-    const main=joined()?button('دخول إثراء',"SulukeraCinema.go('ethraa')",'is-main'):graduate?button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-main'):project?button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')",'is-main'):button('جدول الفصل',"SulukeraCinema.go('schedule')",'is-main');
-    return hero(face,'أهلًا بك في سلوكيرا',esc([student.firstName,student.lastName].filter(Boolean).join(' ')||getStudentDisplayName(student)),main+button('مقرراتي',"SulukeraCinema.go('courses')"),facts([['الدفعة',student.batch],['الرخصة',licence(student)],['الرقم الطلابي',student.id],['المرحلة',stage]]));
+    const main=joined()?button('دخول إثراء',"SulukeraCinema.go('ethraa')"):graduate?button('كشف الدرجات',"SulukeraCinema.go('transcript')"):project?button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')"):'';
+    const tile=(art,title,text,page)=>`<button type="button" class="cin-tile" onclick="SulukeraCinema.go('${page}')">${P.thumb(art,1,'cin-thumb')}<span><strong>${title}</strong><small>${text}</small></span></button>`;
+    const first=next[0],exam=exams()[0],dates=project?undefined:termDates().find(t=>t.start>iso()||t.examEnd>=iso()),average=mean(list.filter(x=>isGradeComplete(x.grade)));
+    return `<div class="cin-top"><section class="cin-id"><p>أهلًا بك</p><h1>${esc([student.firstName,student.lastName].filter(Boolean).join(' ')||getStudentDisplayName(student))}</h1>${facts([['الدفعة',student.batch],['الرخصة',licence(student)],['الرقم الطلابي',student.id],['المرحلة',stage]])}${main}</section><div class="cin-tiles">
+      ${tile(13,'جدول الفصل',first?`${first.live?'محاضرتك الآن':'محاضرتك القادمة'} ${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00').replace(' ','\u00a0')}`:dates?.start>iso()?`تبدأ الدراسة ${fmt(dates.start)}`:'المحاضرات والتقويم','schedule')}
+      ${tile(2,'مقرراتي',`${list.filter(x=>x.stage==='done').length} من ${list.length} مكتملة`,'courses')}
+      ${tile(5,'درجاتي',average===null?'الدرجات وكشف الدرجات':`المتوسط ${average} من 100`,'grades')}
+      ${tile(17,'الاختبارات',exam?`القادم ${relative(clean(exam.date))}`:dates&&dates.exam>iso()?`تبدأ ${fmt(dates.exam)}`:'لا اختبارات قادمة','exams')}</div></div>`;
+  }
+  // The week of the nearest lecture or exam, Sunday to Thursday, and the weekend only when something is on it.
+  function homeWeek(list,next){
+    const today=iso(),events=dayEvents(list),of=day=>(events.get(day)||[]).filter(e=>e.kind==='lecture'||e.kind==='exam'),near=[...events.keys()].filter(day=>day>=today&&of(day).length).sort()[0];
+    if(!near)return '';
+    const sunday=day=>addDays(day,-new Date(day+'T00:00:00Z').getUTCDay()),start=sunday(near),days=[0,1,2,3,4,5,6].map(k=>addDays(start,k)).filter((day,k)=>k<5||of(day).length);
+    const item=(day,e)=>{const s=e.slot,soon=s&&next.find(n=>n.day===day&&n.slot.subjectKey===s.subjectKey&&n.slot.timeStart===s.timeStart),course=s&&list.find(x=>x.key===s.subjectKey);
+      return `<div class="cin-day-item${s?'':' is-exam'}"><button type="button" onclick="${esc(!s?"SulukeraCinema.go('exams')":course?`SulukeraCinema.course(${arg(course.key)})`:"SulukeraCinema.go('schedule')")}"><strong>${esc(e.title)}</strong><small>${soon?.live?'مباشر الآن':s?to12h(s.timeStart||'18:00'):e.note}</small>${s?.lecturer?`<small>${esc(s.lecturer)}</small>`:''}</button>${soon?.link?link(soon.today?'دخول المحاضرة':'رابط المحاضرة',soon.link,'is-small'):''}</div>`;};
+    const title=termDates().some(t=>sunday(t.start)===start)?'أسبوعك الأول':start>today?'أسبوعك القادم':'أسبوعك';
+    return section(title,`<div class="cin-days" style="--n:${days.length}">${days.map(day=>`<div class="cin-day${day===today?' is-today':''}${of(day).length?'':' is-free'}"><p><strong>${DAYS[new Date(day+'T00:00:00Z').getUTCDay()]}</strong> ${fmt(day)}</p>${of(day).map(e=>item(day,e)).join('')||'<small>لا محاضرات</small>'}</div>`).join('')}</div>`);
   }
   function watching(list){
     return list.filter(x=>x.live?.courseworkPeriod==='current').flatMap(x=>x.lessons.filter(l=>l.status==='published'&&url(l.recording_url)).map(l=>({x,l,percent:Math.max(0,Math.min(100,Number(l.recordingProgress?.percent)||0))}))).filter(({l,percent})=>{const a=cwRecordedAttendance(l.attendance),full=a&&(a.score??cwAttendancePoints(a.percent,l.attendanceMax,l))>=l.attendanceMax;return percent<80&&(percent>0||!full);}).sort((a,b)=>b.percent-a.percent||a.l.week-b.l.week).slice(0,8);
@@ -134,25 +153,16 @@
       ...homework.slice(0,5).map(({x,l})=>row({course:x,title:`واجب المحاضرة ${l.week}`,text:`${esc(x.name)}، التسليم ${stamp(l.closes_at)}`,call:`SulukeraCinema.course(${arg(x.key)},${Number(l.week)})`})),
     ].filter(Boolean).join('');
     const strip=watch.length?section('متابعة المشاهدة',`<div class="cin-strip">${watch.map(({x,l,percent})=>`<button type="button" class="cin-watch" onclick="${esc(`SulukeraCinema.watch(${arg(l.id)})`)}">${P.thumb(x.art,x.term)}<i><b style="width:${percent}%"></b></i><span><strong>${esc(x.name)}</strong><small>المحاضرة ${l.week}${percent?`، ${percent}%`:''}</small></span></button>`).join('')}</div>`):'';
-    const term=currentTerm(list),dates=termDates().find(t=>t.start>iso()||t.examEnd>=iso()),done=list.filter(x=>x.stage==='done').length,first=next[0];
-    const tile=(name,title,text,page)=>`<button type="button" class="cin-tile" onclick="SulukeraCinema.go('${page}')"><i>${icon(ICONS[name])}</i><strong>${title}</strong><small>${text}</small></button>`;
-    const lecture=first?section(first.live?'محاضرتك الآن':'محاضرتك القادمة',`<div class="cin-next">${thumb(first.course)}<span class="cin-row-text"><strong>${esc(first.name)}</strong><small>${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00')}${first.slot.lecturer?`، ${esc(first.slot.lecturer)}`:''}</small></span>${first.link?link(first.today?'دخول المحاضرة':'رابط المحاضرة',first.link,'is-main is-small'):first.course?button('المقرر',`SulukeraCinema.course(${arg(first.course.key)})`,'is-small'):''}</div>`):'';
-    return `<div class="cin-rest">${lecture}<div class="cin-tiles">
-        ${tile('schedule','جدول الفصل',dates?dates.start>iso()?`تبدأ الدراسة ${fmt(dates.start)}`:`الاختبارات ${fmt(dates.exam)}`:'المحاضرات والتقويم','schedule')}
-        ${tile('courses','مقرراتي',`${done} من ${list.length} مكتملة`,'courses')}
-        ${tile('grades','درجاتي','الدرجات وكشف الدرجات','grades')}
-        ${tile('exams','الاختبارات',upcoming.length?`القادم ${fmt(clean(upcoming[0].date))}`:'لا اختبارات قادمة','exams')}</div>
-      ${alerts?section('المطلوب منك',`<div class="cin-box">${alerts}</div>`):''}${strip}
-      ${term?section(`مقررات ${termName(term.no)}`,`<div class="cin-courses">${term.items.map(x=>poster(x,next.find(n=>n.course===x))).join('')}</div>`,termNote(term)):'<p class="cin-empty">لا توجد مقررات مسجلة بعد.</p>'}
+    return `<div class="cin-rest">${homeWeek(list,next)}${section('المطلوب منك',alerts?`<div class="cin-box">${alerts}</div>`:'<p class="cin-box cin-free">لا يوجد شيء مطلوب منك الآن.</p>')}${strip}
       ${requests?section('طلباتك',row({title:count(requests,'طلب واحد قيد المراجعة','طلبان قيد المراجعة','طلبات قيد المراجعة','طلبًا قيد المراجعة'),text:'تتابعها الإدارة الأكاديمية',call:"SulukeraCinema.go('requests')"})):''}</div>`;
   }
   function home(){
-    const draw=()=>{const list=courses(),next=lectures(list);return [homeHero(list),homeRest(list,next)];};
+    const draw=()=>{const list=courses(),next=lectures(list);return [homeTop(list,next),homeRest(list,next)];};
     host().innerHTML=draw().join('');
     const user=currentUser;let shown=host().querySelector('.cin-rest');
     const refresh=()=>{ // refresh in place so notices added by other scripts stay
       if(currentUser!==user||!active||currentAppTab!=='home'||!shown.isConnected)return;
-      const [top,rest]=draw();host().querySelector('.cin-hero').outerHTML=top;shown.outerHTML=rest;shown=host().querySelector('.cin-rest');
+      const [top,rest]=draw();host().querySelector('.cin-top').outerHTML=top;shown.outerHTML=rest;shown=host().querySelector('.cin-rest');
     };
     loadCoursework().then(refresh).catch(error=>console.warn('cinema home coursework',error.message));
     root.SulukeraInquiries?.load().then(items=>{if(items.some(q=>q.unread)){refresh();now();}}).catch(error=>console.warn('cinema home inquiries',error.message));
@@ -217,7 +227,7 @@
   /* ---------- grades ---------- */
   function gradesPage(){
     const list=courses().filter(x=>x.stage!=='next'),chosen=openGrade&&list.find(x=>x.key===openGrade);if(chosen)return gradePage(chosen);
-    const done=list.filter(x=>isGradeComplete(x.grade)),average=done.length?Math.round(done.reduce((a,x)=>a+x.total,0)/done.length*10)/10:null;
+    const done=list.filter(x=>isGradeComplete(x.grade)),average=mean(done);
     const card=x=>{const m=gradeModel(x),complete=isGradeComplete(x.grade);return `<button type="button" class="cin-grade" onclick="${esc(`SulukeraCinema.grade(${arg(x.key)})`)}"><span class="cin-grade-top">${thumb(x)}<strong>${esc(x.name)}</strong></span><span class="cin-score">${x.recorded?`${complete?x.total:m.got}<small>من ${m.of}</small>`:'—'}</span>${gradeStrip(m)}<small${gradeLow(x)}>${gradeState(x)}</small></button>`;};
     const all=courses(),passed=done.filter(x=>x.total>=settings.gradeFail).length,low=done.length-passed,box=(value,label,of='')=>`<div class="cin-stat"><dt>${label}</dt><dd><b>${value}</b>${of}</dd></div>`;
     const groups=byNumber(list),shown=groups.filter(t=>t.items.some(x=>x.recorded)).at(-1);
@@ -234,7 +244,7 @@
   function transcript(){
     const st=currentUser.data,user=currentUser;
     const draw=()=>{
-      const all=courses(),list=all.filter(x=>x.stage!=='next'),done=list.filter(x=>isGradeComplete(x.grade)),passed=done.filter(x=>x.total>=settings.gradeFail).length,average=done.length?Math.round(done.reduce((a,x)=>a+x.total,0)/done.length*10)/10:'—';
+      const all=courses(),list=all.filter(x=>x.stage!=='next'),done=list.filter(x=>isGradeComplete(x.grade)),passed=done.filter(x=>x.total>=settings.gradeFail).length,average=mean(done)??'—';
       const fact=(name,value)=>value?`<div><dt>${name}</dt><dd><bdi>${esc(value)}</bdi></dd></div>`:'';
       // A failed total can still fall inside a letter band, so the letter is printed only beside a pass.
       const line=x=>{const complete=isGradeComplete(x.grade),lecturer=getLecturerName(x.subject.lecturerUserId),info=getStudentCourseRecord(x.subject),date=day=>fmt(day,{day:'numeric',month:'long',year:'numeric'});return `<tr><th scope="row"><div><span>${esc(x.name)}${lecturer&&lecturer!=='—'?`<small>${esc(lecturer)}</small>`:''}</span><span lang="en" dir="ltr">${esc(info.english)}</span></div></th><td>${info.start?`<span>من ${date(info.start)}</span> <span>إلى ${date(info.end)}</span>`:'—'}</td><td>${info.hours}</td><td>${complete?x.total:'—'}</td><td>${complete&&x.total>=settings.gradeFail?esc(x.display.letter):'—'}</td><td${gradeLow(x)}>${gradeState(x)}</td></tr>`;};
@@ -250,8 +260,8 @@
 
   /* ---------- schedule ---------- */
   function dayEvents(list){
-    const map=new Map(),add=(day,kind,title,note='')=>{if(!map.has(day))map.set(day,[]);map.get(day).push({kind,title,note});};
-    for(const s of getStudentScheduleSlots(currentUser.data)){const from=clean(s.termStartDate),to=clean(s.termEndDate);if(!from||!to)continue;for(let d=from,k=0;d<=to&&k<200;d=addDays(d,1),k++)if(DAYS[new Date(d+'T00:00:00Z').getUTCDay()]===s.day)add(d,'lecture',s.subject||'محاضرة',`محاضرة، ${to12h(s.timeStart||'18:00')}`);}
+    const map=new Map(),add=(day,kind,title,note='',slot)=>{if(!map.has(day))map.set(day,[]);map.get(day).push({kind,title,note,slot});};
+    for(const s of getStudentScheduleSlots(currentUser.data)){const course=list.find(x=>x.key===s.subjectKey),from=clean(s.termStartDate||course?.start),to=clean(s.termEndDate||course?.end);if(!from||!to)continue;for(let d=from,k=0;d<=to&&k<200;d=addDays(d,1),k++)if(DAYS[new Date(d+'T00:00:00Z').getUTCDay()]===s.day)add(d,'lecture',s.subject||'محاضرة',`محاضرة، ${to12h(s.timeStart||'18:00')}`,s);}
     for(const e of getStudentExamSchedules())add(clean(e.date),'exam',`اختبار ${e.subjectName||'المقرر'}`,`${to12h(e.startTime)} إلى ${to12h(e.endTime)}`);
     for(const x of list)for(const l of x.open)add(iso(new Date(l.closes_at)),'task',`واجب المحاضرة ${l.week}`,`${x.name}، آخر موعد للتسليم`);
     for(const t of termDates())add(t.start,'term',`بداية ${termName(t.no)}`);
