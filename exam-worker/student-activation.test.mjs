@@ -13,7 +13,8 @@ function setup(t){
  const read=async path=>people[path]||null;
  const admin=(body,profile={role:'admin'})=>handleAdminActivation(new Request('https://w/x',{method:'POST',body:JSON.stringify(body)}),env,{uid:'u',profile},'/admin/student-activation',{firebaseRead:read});
  const open=body=>handlePublicActivation(new Request('https://w/x',{method:'POST',body:JSON.stringify(body)}),env,'/student-activation',{firebaseAdminRead:read,setPassword:async(...a)=>{if(!state.auth)throw Error('DOWN');passwords.push(a);}});
- return {db,sent,passwords,state,people,admin,open,token:()=>sent.at(-1).html.match(/activate\.html#([a-f0-9]{64})/)[1]};
+ const forgot=body=>handlePublicActivation(new Request('https://w/x',{method:'POST',body:JSON.stringify(body)}),env,'/student-activation/forgot',{firebaseAdminRead:read});
+ return {forgot,db,sent,passwords,state,people,admin,open,token:()=>sent.at(-1).html.match(/activate\.html#([a-f0-9]{64})/)[1]};
 }
 test('preview sends nothing and only a full administrator may send',async t=>{
  const s=setup(t),preview=await s.admin({studentKey:'std_1'});
@@ -24,7 +25,7 @@ test('preview sends nothing and only a full administrator may send',async t=>{
 test('a link sets the password of its own student exactly once',async t=>{
  const s=setup(t);await s.admin({studentKey:'std_1',send:true,to:'attacker@x.co'});assert.deepEqual(s.sent[0].to,['l@x.co']);
  const token=s.token();assert(!JSON.stringify(s.db.prepare('SELECT * FROM student_activations').all()).includes(token));
- assert.deepEqual(await s.open({token}),{firstName:'سارة <b>',username:'SUL-9001'});
+ assert.deepEqual(await s.open({token}),{firstName:'سارة <b>',username:'SUL-9001',reset:false});
  await assert.rejects(s.open({token,password:'short'}),/INVALID_PASSWORD/);
  s.state.auth=false;await assert.rejects(s.open({token,password:'long-enough'}),/DOWN/);s.state.auth=true;
  const both=await Promise.allSettled([s.open({token,password:'long-enough',username:'SUL-1'}),s.open({token,password:'other-value'})]);
@@ -44,4 +45,13 @@ test('a shared offering serves its own batch and the batches joined to it only',
  assert(p.servesBatch(subject,'q3-26 '));assert(p.servesBatch(subject,'Q1-27'));assert(!p.servesBatch(subject,'Q2-26'));assert(!p.servesBatch({batch:''},''));assert(!p.servesBatch(undefined,'Q1-27'));
  assert.equal(p.canonicalSubjects({batch:'Q1-27'},[{key:'a',courseKey:'course_01',...subject}],()=>null)[0]._withinPlan,true);
  assert.equal(p.canonicalSubjects({batch:'Q2-26'},[{key:'a',courseKey:'course_01',...subject}],()=>null)[0]._withinPlan,false);
+});
+test('a forgotten password link goes only to the address on file, once, and says nothing to the visitor',async t=>{
+ const s=setup(t);s.people['students/std_SUL_9001']={...s.people['students/std_1']};s.people['students/std_SUL_7']={id:'SUL-7',firstName:'x',email:'z@x.co',accountStatus:'withdrawn'};
+ for(const username of ['SUL-404','SUL-7','../users','',null])assert.deepEqual(await s.forgot({username}),{accepted:true});assert.equal(s.sent.length,0);
+ assert.deepEqual(await s.forgot({username:'sul-9001',email:'attacker@x.co'}),{accepted:true});assert.deepEqual(s.sent[0].to,['l@x.co']);const token=s.token();
+ await s.forgot({username:'SUL-9001'});assert.equal(s.sent.length,1);
+ assert.equal((await s.open({token})).reset,true);await s.open({token,password:'long-enough'});assert.equal(s.passwords[0][0],'sul-9001');
+ for(let i=0;i<19;i++)s.db.prepare("INSERT INTO student_activations VALUES (?,?,'self',?,?,NULL)").run('h'+i,'k'+i,new Date().toISOString(),'2999');
+ await s.forgot({username:'SUL-9001'});assert.equal(s.sent.length,1);
 });
