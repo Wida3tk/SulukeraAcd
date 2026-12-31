@@ -17,10 +17,10 @@
     const own=id=>id==='achievement'||id==='pro-dates'||id==='inquiries'&&root.SulukeraInquiries,list=known.map(([id,label,name,pages])=>[id,label,name,pages.filter(([page])=>own(page)||has(page))]).filter(p=>p[3].length);
     // A page nobody placed yet stays reachable from the account.
     const rest=items.filter(i=>i.id!=='account'&&!list.some(p=>p[3].some(([page])=>page===i.id))).map(i=>[i.id,esc(text(i.label))]);
-    return [...list,['me','حسابي','account',[['more','بطاقتي'],...(has('account')?[['account','بياناتي']]:[]),...rest]]];
+    return [...list,['me','حسابي','account',[['more',professional?'بطاقتي':'حسابي'],...(professional&&has('account')?[['account','بياناتي']]:[]),...rest]]];
   }
   const esc=v=>escapeHtml(v),host=()=>document.getElementById('mainContent');
-  let active=false,professional=false,items=[],tab='home',cw=null,cwAt=0,cwUser=null,openCourse=null,openWeek=0,openGrade=null,pending=null,tower=null;
+  let active=false,professional=false,items=[],tab='home',cw=null,cwAt=0,cwUser=null,openCourse=null,openWeek=0,openGrade=null,pending=null,tower=null,month='',pickedDay='';
 
   /* ---------- time (Riyadh) ---------- */
   const iso=(date=new Date())=>date.toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
@@ -44,12 +44,15 @@
   }
   const doneHomework=l=>l.result?.score!=null||l.recordedGrades?.hw!=null;
   function courses(){return withCoursework(()=>{
-    const student=currentUser.data,list=getStudentSubjects(currentUser.fbKey),extra=(cw?.subjects||[]).filter(s=>!list.some(x=>x.key===s.key));
+    const student=currentUser.data,today=iso(),currentNo=Number(getCurrentSemesterForBatch(student.batch)?.semesterNo)||0,list=getStudentSubjects(currentUser.fbKey),extra=(cw?.subjects||[]).filter(s=>!list.some(x=>x.key===s.key));
     return [...list,...extra].map(subject=>{
       const live=cw?.subjects?.find(s=>s.key===subject.key),grade=getGrade_data(currentUser.fbKey,subject.key),base=subject.cohortManaged&&typeof SulukeraCohortPlan!=='undefined'?SulukeraCohortPlan.stage(subject):{completed:'done',planned:'next',active:'now'}[getStudentSubjectStage(student,subject)];
       const term=SulukeraAcademicPolicy.subjectSemester(subject),lessons=(cw?.lessons||[]).filter(l=>l.subject_key===subject.key),art=P.find(subject.name,subject.courseKey);
+      // A lecturer on a course does not make it current: its own term dates decide.
+      const dates=getStudentCourseRecord(subject),start=dates.start||clean(subject.startDate),end=clean(subject.endDate)||dates.end,running=live?.courseworkPeriod==='current';
+      const stage=base!=='now'?base:start>today&&!hasRecordedCourseGrade(grade)?'next':live?.courseworkPeriod==='previous'||!running&&(end?end<today:!start&&term&&term<currentNo)?'waiting':'now';
       return {key:subject.key,subject,name:subject.name||'مقرر',term,art,lessons,live,grade,display:getGradeDisplay(grade),recorded:hasRecordedCourseGrade(grade),total:grade?calcTotal(grade):null,
-        stage:base==='now'&&live?.courseworkPeriod==='previous'?'waiting':base,start:clean(subject.startDate),end:clean(subject.endDate),
+        stage,start,end,
         open:lessons.filter(l=>cwStudentLessonOpen(l)&&!doneHomework(l))};
     });
   });}
@@ -62,6 +65,17 @@
   function termNote(t){
     if(t.rank===0)return 'الآن';if(t.rank===1)return 'بانتظار الدرجات';if(t.rank===2)return 'مكتمل';
     const start=t.items.map(x=>x.start).filter(Boolean).sort()[0];return start&&start>iso()?`يفتح ${fmt(start)}`:'لم يُفتح بعد';
+  }
+  const byNumber=list=>terms(list).sort((a,b)=>(a.no||99)-(b.no||99));
+  // The term to show first: the running one, else the next to open, else the latest one.
+  function currentTerm(list){const all=byNumber(list);return all.find(t=>t.items.some(x=>x.stage==='now'))||all.find(t=>t.items.some(x=>x.stage==='next'&&x.start))||all.filter(t=>t.rank<3).at(-1)||all[0];}
+  // The terms of this trainee's own batch as the administration set them: four weeks of study, an exam week, then a break.
+  function termDates(){
+    const map=new Map();Object.values(dbData.semesters||{}).filter(s=>s.startDate&&(s.batches||[]).some(b=>sameBatchName(b,currentUser.data.batch))).forEach(s=>{
+      const start=clean(s.startDate),no=Number(s.semesterNo)||Number((/الفصل\s*(\d)/.exec(s.name||'')||[])[1])||0,old=map.get(start);
+      if(!old||no&&!old.no)map.set(start,{start,no,exam:clean(s.examWeekStart)||addDays(start,28)});});
+    const all=[...map.values()].sort((a,b)=>a.start.localeCompare(b.start));
+    return all.map((t,i)=>({...t,studyEnd:addDays(t.exam,-1),examEnd:addDays(t.exam,6),back:all[i+1]?.start||''}));
   }
   // The next real occurrence of each weekly lecture, respecting the term's start and end dates.
   function lectures(list){
@@ -89,32 +103,29 @@
   const button=(text,call,cls='')=>`<button type="button" class="cin-btn ${cls}" onclick="${esc(call)}">${text}</button>`;
   const link=(text,href,cls='')=>`<a class="cin-btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
   const arg=v=>`'${String(v??'').replace(/[\\']/g,'\\$&')}'`;
+  // The whole drawing, never cropped; its own ground fills the sides.
+  const scene=(art,term)=>P.scene(art,term).replace('xMidYMid slice','xMidYMax meet');
   const thumb=x=>P.thumb(x?x.art:-1,x?.term,'cin-thumb');
   const section=(title,body,note='',cls='')=>`<section class="cin-section ${cls}"><header><h2>${title}</h2>${note?`<span>${note}</span>`:''}</header>${body}</section>`;
   const row=({course,title,text,side,call,alert})=>`<button type="button" class="cin-row${alert?' is-alert':''}" onclick="${esc(call)}">${course===undefined?'':thumb(course)}<span class="cin-row-text"><strong>${title}</strong><small>${text}</small></span><span class="cin-row-side">${side||chevron}</span></button>`;
-  const poster=(x,next)=>`<button type="button" class="cin-poster is-${x.stage}" onclick="${esc(`SulukeraCinema.course(${arg(x.key)})`)}" aria-label="${esc(x.name)}، ${esc(status(x,next))}">${P.poster(x.art,x.term,x.name)}<span>${esc(status(x,next))}</span></button>`;
+  const poster=(x,next)=>`<button type="button" class="cin-course is-${x.stage}" style="--ground:${P.colors(x.art,x.term)[0]}" onclick="${esc(`SulukeraCinema.course(${arg(x.key)})`)}" aria-label="${esc(x.name)}، ${esc(status(x,next))}">${scene(x.art,x.term)}<strong>${esc(x.name)}</strong><small>${esc(status(x,next))}</small></button>`;
   const joinButton=x=>x.link?link(x.today?'دخول المحاضرة':'رابط المحاضرة',x.link,'is-main'):'';
-  function hero(x,eyebrow,title,actions,extra=''){return `<section class="cin-hero" style="--ground:${P.colors(x?x.art:-1,x?.term)[0]};--deep:${P.colors(x?x.art:-1,x?.term)[1]}"><div class="cin-hero-art">${P.scene(x?x.art:-1,x?.term)}</div><div class="cin-hero-text">${extra}${eyebrow?`<p>${eyebrow}</p>`:''}<h1>${title}</h1><div class="cin-actions">${actions}</div></div></section>`;}
+  function hero(x,eyebrow,title,actions,facts='',extra=''){return `<section class="cin-hero" style="--ground:${P.colors(x?x.art:-1,x?.term)[0]};--deep:${P.colors(x?x.art:-1,x?.term)[1]}"><div class="cin-hero-art">${scene(x?x.art:-1,x?.term)}</div><div class="cin-hero-text">${extra}${eyebrow?`<p>${eyebrow}</p>`:''}<h1>${title}</h1>${facts}<div class="cin-actions">${actions}</div></div></section>`;}
 
   /* ---------- home ---------- */
-  function homeHero(list,next){
-    const student=currentUser.data,welcome=getStudentWelcomeMessage(student);
-    if(joined()&&!next.length&&!list.some(x=>x.stage==='now'))return hero(null,'مبارك التخرج','استعد لاختبار الرخصة',button('دخول إثراء',"SulukeraCinema.go('ethraa')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
-    if(isGraduationProjectStageStudent(student)&&typeof graduationNoticeData!=='undefined'&&graduationCompleted(graduationNoticeData))return hero(null,'أتممت برنامجك في سلوكيرا','مبارك التخرج',button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-main')+button('سجل مشروع التخرج',"SulukeraCinema.go('graduation-project')"));
-    if(isGraduationProjectStageStudent(student))return hero(null,'أهلًا بك في المرحلة الأخيرة','مشروع التخرج',button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')",'is-main')+button('مقرراتي',"SulukeraCinema.go('courses')"));
-    const first=next[0];
-    if(first){const x=first.course;return hero(x,first.live?'مباشر الآن':`${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00')}`,esc(first.name),joinButton(first)+(x?button('محاضرات المقرر',`SulukeraCinema.course(${arg(x.key)})`,first.link?'':'is-main'):button('جدولي',"SulukeraCinema.go('schedule')")));}
-    const now=list.find(x=>x.stage==='now');
-    if(now)return hero(now,'مقررك الحالي',esc(now.name),button('فتح المقرر',`SulukeraCinema.course(${arg(now.key)})`,'is-main')+button('كل المقررات',"SulukeraCinema.go('courses')"));
-    const coming=list.filter(x=>x.stage==='next'&&x.start>iso()).sort((a,b)=>a.start.localeCompare(b.start)||a.key.localeCompare(b.key))[0];
-    if(coming)return hero(coming,`يبدأ ${termName(coming.term)} ${relative(coming.start)}`,esc(coming.name),button('عرض مقرراتي',"SulukeraCinema.go('courses')",'is-main')+button('جدولي',"SulukeraCinema.go('schedule')"));
-    return hero(list.at(-1),'',esc(welcome.title.replace(/\s*🌿|\s*🎓/g,'')),button('مقرراتي',"SulukeraCinema.go('courses')",'is-main')+button('درجاتي',"SulukeraCinema.go('grades')"));
+  const licence=student=>getStudentPlanType(student)||'';
+  const facts=pairs=>`<dl class="cin-facts">${pairs.filter(([,v])=>v).map(([k,v])=>`<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>`;
+  function homeHero(list){
+    const student=currentUser.data,term=currentTerm(list),face=term?.items[0],project=isGraduationProjectStageStudent(student),graduate=joined()||project&&typeof graduationNoticeData!=='undefined'&&graduationCompleted(graduationNoticeData);
+    const stage=graduate?'مبارك التخرج':project?'مشروع التخرج':term?termName(term.no):'';
+    const main=joined()?button('دخول إثراء',"SulukeraCinema.go('ethraa')",'is-main'):graduate?button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-main'):project?button('فتح مشروع التخرج',"SulukeraCinema.go('graduation-project')",'is-main'):button('جدول الفصل',"SulukeraCinema.go('schedule')",'is-main');
+    return hero(face,'أهلًا بك في سلوكيرا',esc([student.firstName,student.lastName].filter(Boolean).join(' ')||getStudentDisplayName(student)),main+button('مقرراتي',"SulukeraCinema.go('courses')"),facts([['الدفعة',student.batch],['الرخصة',licence(student)],['الرقم الطلابي',student.id],['المرحلة',stage]]));
   }
   function watching(list){
     return list.filter(x=>x.live?.courseworkPeriod==='current').flatMap(x=>x.lessons.filter(l=>l.status==='published'&&url(l.recording_url)).map(l=>({x,l,percent:Math.max(0,Math.min(100,Number(l.recordingProgress?.percent)||0))}))).filter(({l,percent})=>{const a=cwRecordedAttendance(l.attendance),full=a&&(a.score??cwAttendancePoints(a.percent,l.attendanceMax,l))>=l.attendanceMax;return percent<80&&(percent>0||!full);}).sort((a,b)=>b.percent-a.percent||a.l.week-b.l.week).slice(0,8);
   }
   function homeRest(list,next){
-    const requests=getStudentRequests().filter(r=>!r.status||r.status==='pending').length,failing=list.find(x=>x.stage!=='next'&&isFailingGrade(x.grade)),semester=getCurrentSemesterForBatch(currentUser.data.batch),upcoming=exams().slice(0,4),watch=watching(list);
+    const requests=getStudentRequests().filter(r=>!r.status||r.status==='pending').length,failing=list.find(x=>x.stage!=='next'&&isFailingGrade(x.grade)),upcoming=exams().slice(0,4),watch=watching(list);
     const homework=list.flatMap(x=>x.open.map(l=>({x,l}))).sort((a,b)=>Date.parse(a.l.closes_at)-Date.parse(b.l.closes_at));
     const alerts=[
       ...(root.SulukeraInquiries?.alerts()||[]).map(q=>row({course:list.find(y=>y.key===q.subjectKey),title:'تم الرد على استفسارك',text:esc(q.subjectName),call:`SulukeraCinema.course(${arg(q.subjectKey)},0,true)`})),
@@ -123,14 +134,20 @@
       ...homework.slice(0,5).map(({x,l})=>row({course:x,title:`واجب المحاضرة ${l.week}`,text:`${esc(x.name)}، التسليم ${stamp(l.closes_at)}`,call:`SulukeraCinema.course(${arg(x.key)},${Number(l.week)})`})),
     ].filter(Boolean).join('');
     const strip=watch.length?section('متابعة المشاهدة',`<div class="cin-strip">${watch.map(({x,l,percent})=>`<button type="button" class="cin-watch" onclick="${esc(`SulukeraCinema.watch(${arg(l.id)})`)}">${P.thumb(x.art,x.term)}<i><b style="width:${percent}%"></b></i><span><strong>${esc(x.name)}</strong><small>المحاضرة ${l.week}${percent?`، ${percent}%`:''}</small></span></button>`).join('')}</div>`):'';
-    const week=next.slice(1,6);
-    const journey=terms(list).sort((a,b)=>a.rank-b.rank||a.no-b.no).flatMap(t=>t.items);
-    return `<div class="cin-rest">${strip}<div class="cin-cols">${alerts?section('المطلوب منك',alerts):''}${week.length?section('المحاضرات القادمة',week.map(x=>row({course:x.course,title:esc(x.name),text:`${relative(x.day)}، ${to12h(x.slot.timeStart||'18:00')}`,call:"SulukeraCinema.go('schedule')"})).join('')):''}</div>
-      ${section('رحلتك في البرنامج',journey.length?`<div class="cin-grid">${journey.map(x=>poster(x,next.find(n=>n.course===x))).join('')}</div>`:'<p class="cin-empty">لا توجد مقررات مسجلة بعد.</p>',semester?.name?esc(semester.name)+(semester.startDate&&semester.endDate?`، ${fmt(clean(semester.startDate))} إلى ${fmt(clean(semester.endDate))}`:''):'')}
+    const term=currentTerm(list),dates=termDates().find(t=>t.start>iso()||t.examEnd>=iso()),done=list.filter(x=>x.stage==='done').length,first=next[0];
+    const tile=(name,title,text,page)=>`<button type="button" class="cin-tile" onclick="SulukeraCinema.go('${page}')"><i>${icon(ICONS[name])}</i><strong>${title}</strong><small>${text}</small></button>`;
+    const lecture=first?section(first.live?'محاضرتك الآن':'محاضرتك القادمة',`<div class="cin-next">${thumb(first.course)}<span class="cin-row-text"><strong>${esc(first.name)}</strong><small>${relative(first.day)}، ${to12h(first.slot.timeStart||'18:00')}${first.slot.lecturer?`، ${esc(first.slot.lecturer)}`:''}</small></span>${first.link?link(first.today?'دخول المحاضرة':'رابط المحاضرة',first.link,'is-main is-small'):first.course?button('المقرر',`SulukeraCinema.course(${arg(first.course.key)})`,'is-small'):''}</div>`):'';
+    return `<div class="cin-rest">${lecture}<div class="cin-tiles">
+        ${tile('schedule','جدول الفصل',dates?dates.start>iso()?`تبدأ الدراسة ${fmt(dates.start)}`:`الاختبارات ${fmt(dates.exam)}`:'المحاضرات والتقويم','schedule')}
+        ${tile('courses','مقرراتي',`${done} من ${list.length} مكتملة`,'courses')}
+        ${tile('grades','درجاتي','الدرجات وكشف الدرجات','grades')}
+        ${tile('exams','الاختبارات',upcoming.length?`القادم ${fmt(clean(upcoming[0].date))}`:'لا اختبارات قادمة','exams')}</div>
+      ${alerts?section('المطلوب منك',`<div class="cin-box">${alerts}</div>`):''}${strip}
+      ${term?section(`مقررات ${termName(term.no)}`,`<div class="cin-courses">${term.items.map(x=>poster(x,next.find(n=>n.course===x))).join('')}</div>`,termNote(term)):'<p class="cin-empty">لا توجد مقررات مسجلة بعد.</p>'}
       ${requests?section('طلباتك',row({title:count(requests,'طلب واحد قيد المراجعة','طلبان قيد المراجعة','طلبات قيد المراجعة','طلبًا قيد المراجعة'),text:'تتابعها الإدارة الأكاديمية',call:"SulukeraCinema.go('requests')"})):''}</div>`;
   }
   function home(){
-    const draw=()=>{const list=courses(),next=lectures(list);return [homeHero(list,next),homeRest(list,next)];};
+    const draw=()=>{const list=courses(),next=lectures(list);return [homeHero(list),homeRest(list,next)];};
     host().innerHTML=draw().join('');
     const user=currentUser;let shown=host().querySelector('.cin-rest');
     const refresh=()=>{ // refresh in place so notices added by other scripts stay
@@ -142,11 +159,13 @@
   }
 
   /* ---------- courses and course page ---------- */
+  const fold=(t,body,open,note='')=>`<details class="cin-term${t.rank===0?' is-now':''}"${open?' open':''}><summary><strong>${termName(t.no)}</strong><small>${note||count(t.items.length,'مقرر واحد','مقرران','مقررات','مقررًا')}</small><span class="cin-chip">${termNote(t)}</span>${chevron}</summary><div>${body}</div></details>`;
   function coursesPage(){
     keep(cwData);
     const list=courses(),next=lectures(list),selected=openCourse&&list.find(x=>x.key===openCourse);
     if(selected)return coursePage(selected,next);
-    return `<div class="cin-page"><h1 class="cin-title">مقرراتي</h1>${terms(list).map(t=>section(termName(t.no),`<div class="cin-grid">${t.items.map(x=>poster(x,next.find(n=>n.course===x))).join('')}</div>`,termNote(t),t.rank===0?'is-now':'')).join('')||'<p class="cin-empty">لا توجد مقررات مرتبطة بحسابك حاليًا.</p>'}</div>`;
+    const here=currentTerm(list);
+    return `<div class="cin-page"><h1 class="cin-title">مقرراتي</h1><p class="cin-sub">اضغط على الفصل لتظهر مقرراته.</p>${byNumber(list).map(t=>fold(t,`<div class="cin-courses">${t.items.map(x=>poster(x,next.find(n=>n.course===x))).join('')}</div>`,t.no===here?.no)).join('')||'<p class="cin-empty">لا توجد مقررات مرتبطة بحسابك حاليًا.</p>'}</div>`;
   }
   function lessonAction(l){
     if(!l||l.status!=='published')return '';
@@ -191,7 +210,7 @@
     const lecturer=x.stage==='next'?'':getLecturerName(x.subject.lecturerUserId),solved=x.lessons.filter(doneHomework).length,lecture=next.find(n=>n.course===x),exam=exams().find(e=>e.subjectKey===x.key),foreign=x.subject.batch&&!x.subject._withinPlan&&!sameBatchName(x.subject.batch,currentUser.data.batch);
     const meta=[termName(x.term),lecturer&&lecturer!=='—'?esc(lecturer):'',x.lessons.length?`${solved} من 4 واجبات`:'',foreign?'تسجيل من دفعة أخرى':''].filter(Boolean).join('، ');
     const back=`<button type="button" class="cin-back" onclick="SulukeraCinema.list()" aria-label="رجوع إلى مقرراتي">${icon('<path d="M9 5l7 7-7 7"/>')}</button>`;
-    return hero(x,lecture?(lecture.live?'مباشر الآن':`${relative(lecture.day)}، ${to12h(lecture.slot.timeStart||'18:00')}`):x.stage==='next'?esc(status(x)):'',esc(x.name),`<span class="cin-meta">${meta}</span>${lecture?joinButton(lecture):''}${x.stage!=='next'&&root.SulukeraInquiries?root.SulukeraInquiries.button(x.key):''}`,back)+`<div class="cin-rest cin-cols"><div>${x.live?section('المحاضرات',[1,2,3,4].map(w=>lessonRow(x.lessons.find(l=>l.week===w),w)).join('')):`<p class="cin-empty">${x.stage==='next'?'يفتح هذا المقرر تلقائيًا في موعده، وتظهر محاضراته وواجباته هنا.':'لا توجد محاضرات منشورة لهذا المقرر حاليًا.'}</p>`}</div><div>
+    return hero(x,lecture?(lecture.live?'مباشر الآن':`${relative(lecture.day)}، ${to12h(lecture.slot.timeStart||'18:00')}`):x.stage==='next'?esc(status(x)):'',esc(x.name),`<span class="cin-meta">${meta}</span>${lecture?joinButton(lecture):''}${x.stage!=='next'&&root.SulukeraInquiries?root.SulukeraInquiries.button(x.key):''}`,'',back)+`<div class="cin-rest cin-cols"><div>${x.live?section('المحاضرات',[1,2,3,4].map(w=>lessonRow(x.lessons.find(l=>l.week===w),w)).join('')):`<p class="cin-empty">${x.stage==='next'?'يفتح هذا المقرر تلقائيًا في موعده، وتظهر محاضراته وواجباته هنا.':'لا توجد محاضرات منشورة لهذا المقرر حاليًا.'}</p>`}</div><div>
       ${exam?section('الاختبار النهائي',row({course:x,title:relative(clean(exam.date)),text:`${to12h(exam.startTime)} إلى ${to12h(exam.endTime)}`,call:"SulukeraCinema.go('exams')"})):''}${x.recorded?section('درجاتك في المقرر',gradeDetail(x)):''}${root.SulukeraInquiries?root.SulukeraInquiries.section(x.key):''}</div></div>`;
   }
 
@@ -199,8 +218,10 @@
   function gradesPage(){
     const list=courses().filter(x=>x.stage!=='next'),chosen=openGrade&&list.find(x=>x.key===openGrade);if(chosen)return gradePage(chosen);
     const done=list.filter(x=>isGradeComplete(x.grade)),average=done.length?Math.round(done.reduce((a,x)=>a+x.total,0)/done.length*10)/10:null;
-    const line=x=>{const m=gradeModel(x);return `<button type="button" class="cin-grade" onclick="${esc(`SulukeraCinema.grade(${arg(x.key)})`)}">${thumb(x)}<span class="cin-row-text"><strong>${esc(x.name)}</strong>${gradeStrip(m)}<small${gradeLow(x)}>${gradeState(x)}</small></span><span class="cin-score">${x.recorded?`${isGradeComplete(x.grade)?x.total:m.got}<small>من ${m.of}</small>`:'—'}</span>${chevron}</button>`;};
-    return `<div class="cin-page"><section class="cin-average"><h1>درجاتي</h1>${average===null?'<p class="cin-average-none">لم تكتمل درجات أي مقرر بعد</p>':`<div><strong>${average}</strong><span>من 100</span></div><p>متوسط ${count(done.length,'المقرر المكتمل','المقررين المكتملين','مقررات مكتملة','مقررًا مكتملًا')}</p>`}${button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-ink')}</section>${terms(list).map(t=>section(termName(t.no),t.items.map(line).join(''),termNote(t))).join('')||'<p class="cin-empty">تظهر درجاتك هنا مع بداية أول مقرر.</p>'}</div>`;
+    const card=x=>{const m=gradeModel(x),complete=isGradeComplete(x.grade);return `<button type="button" class="cin-grade" onclick="${esc(`SulukeraCinema.grade(${arg(x.key)})`)}"><span class="cin-grade-top">${thumb(x)}<strong>${esc(x.name)}</strong></span><span class="cin-score">${x.recorded?`${complete?x.total:m.got}<small>من ${m.of}</small>`:'—'}</span>${gradeStrip(m)}<small${gradeLow(x)}>${gradeState(x)}</small></button>`;};
+    const all=courses(),passed=done.filter(x=>x.total>=settings.gradeFail).length,low=done.length-passed,box=(value,label,of='')=>`<div class="cin-stat"><dt>${label}</dt><dd><b>${value}</b>${of}</dd></div>`;
+    const groups=byNumber(list),shown=groups.filter(t=>t.items.some(x=>x.recorded)).at(-1);
+    return `<div class="cin-page"><header class="cin-page-head"><h1 class="cin-title">درجاتي</h1>${button('كشف الدرجات',"SulukeraCinema.go('transcript')",'is-main')}</header><dl class="cin-stats">${box(average??'—','المتوسط',average===null?'':' من 100')}${box(done.length,'مقررات مكتملة',` من ${all.length}`)}${box(passed,'مقررات مجتازة')}${box(low,'تحتاج متابعة')}</dl>${average===null?'<p class="cin-note">تظهر الدرجات هنا أولًا بأول بعد رصدها.</p>':''}${groups.map(t=>fold(t,`<div class="cin-cards">${t.items.map(card).join('')}</div>`,t===shown)).join('')||'<p class="cin-empty">تظهر درجاتك هنا مع بداية أول مقرر.</p>'}</div>`;
   }
   async function grades(){
     const user=currentUser;host().innerHTML='<div class="cin-page"><p class="cin-empty">جاري تحميل الدرجات…</p></div>';
@@ -228,19 +249,48 @@
   }
 
   /* ---------- schedule ---------- */
+  function dayEvents(list){
+    const map=new Map(),add=(day,kind,title,note='')=>{if(!map.has(day))map.set(day,[]);map.get(day).push({kind,title,note});};
+    for(const s of getStudentScheduleSlots(currentUser.data)){const from=clean(s.termStartDate),to=clean(s.termEndDate);if(!from||!to)continue;for(let d=from,k=0;d<=to&&k<200;d=addDays(d,1),k++)if(DAYS[new Date(d+'T00:00:00Z').getUTCDay()]===s.day)add(d,'lecture',s.subject||'محاضرة',`محاضرة، ${to12h(s.timeStart||'18:00')}`);}
+    for(const e of getStudentExamSchedules())add(clean(e.date),'exam',`اختبار ${e.subjectName||'المقرر'}`,`${to12h(e.startTime)} إلى ${to12h(e.endTime)}`);
+    for(const x of list)for(const l of x.open)add(iso(new Date(l.closes_at)),'task',`واجب المحاضرة ${l.week}`,`${x.name}، آخر موعد للتسليم`);
+    for(const t of termDates())add(t.start,'term',`بداية ${termName(t.no)}`);
+    return map;
+  }
+  function calendar(list=courses()){
+    const today=iso(),plan=termDates(),soon=plan.find(t=>t.start>today&&t.start<=addDays(today,14)&&!plan.some(p=>p.start<=today&&p.examEnd>=today));
+    if(!month)month=(soon?.start||today).slice(0,7);
+    const events=dayEvents(list),first=month+'-01',lead=new Date(first+'T00:00:00Z').getUTCDay(),size=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+    const band=day=>{const t=plan.find(p=>day>=p.start&&day<=p.examEnd);return t?day>=t.exam?'is-exam':'is-study':'';};
+    const cells=Array.from({length:size},(_,i)=>{const day=addDays(first,i),all=events.get(day)||[],kinds=[...new Set(all.map(e=>e.kind))];
+      return `<button type="button" class="${band(day)}${day===today?' is-today':''}" aria-pressed="${day===pickedDay}" aria-label="${fmt(day)}${band(day)==='is-exam'?'، أسبوع الاختبارات':''}${all.length?'، '+esc(all.map(e=>e.title).join('، ')):''}" onclick="SulukeraCinema.day('${day}')">${i+1}<span>${kinds.map(k=>`<i class="is-${k}"></i>`).join('')}</span></button>`;}).join('');
+    const picked=pickedDay.startsWith(month)?pickedDay:'',info=picked?(events.get(picked)||[]).map(e=>`<li class="is-${e.kind}"><strong>${esc(e.title)}</strong>${e.note?`<small>${esc(e.note)}</small>`:''}</li>`).join('')||`<li>${band(picked)==='is-exam'?'أسبوع الاختبارات':band(picked)==='is-study'||!plan.some(p=>p.start<picked)?'لا توجد مواعيد في هذا اليوم':'إجازة'}</li>`:'';
+    const move=(step,label,path)=>`<button type="button" class="cin-month-go" aria-label="${label}" onclick="SulukeraCinema.month(${step})">${icon(path)}</button>`;
+    return `<section class="cin-month"><header>${move(-1,'الشهر السابق','<path d="M9 5l7 7-7 7"/>')}<h2>${fmt(first,{month:'long',year:'numeric'})}</h2>${move(1,'الشهر التالي','<path d="M15 5l-7 7 7 7"/>')}</header>
+      <div class="cin-month-days" aria-hidden="true">${DAYS.map(d=>`<span>${d}</span>`).join('')}</div><div class="cin-month-grid" style="--lead:${lead+1}">${cells}</div>
+      <p class="cin-month-key"><span class="is-study">دراسة</span><span class="is-exam">أسبوع الاختبارات</span><span class="is-dot is-lecture">محاضرة</span><span class="is-dot is-examday">اختبار</span><span class="is-dot is-task">تسليم</span></p>
+      <div class="cin-month-info" aria-live="polite">${picked?`<h3>${relative(picked)}</h3><ul>${info}</ul>`:'<p>اضغط على أي يوم لتظهر مواعيده.</p>'}</div></section>`;
+  }
+  function drawMonth(){const box=document.getElementById('cinMonth');if(box)box.innerHTML=calendar();}
+  function termPlan(){
+    const today=iso(),t=termDates().find(p=>p.examEnd>=today);if(!t)return '';
+    const span=(a,b)=>`${fmt(a)} إلى ${fmt(b)}`,item=(label,value,on)=>`<div class="cin-stat${on?' is-now':''}"><dt>${label}</dt><dd><b>${value}</b></dd></div>`;
+    return section(`تقويم ${termName(t.no)}`,`<dl class="cin-stats is-dates">${item('الدراسة',span(t.start,t.studyEnd),today>=t.start&&today<t.exam)}${item('الاختبارات',span(t.exam,t.examEnd),today>=t.exam)}${item('الإجازة',t.back?`من ${fmt(addDays(t.examEnd,1))} إلى ${fmt(addDays(t.back,-1))}`:`تبدأ ${fmt(addDays(t.examEnd,1))}`)}</dl>`);
+  }
   function schedule(){
     const el=document.getElementById('scheduleContent');
     const draw=()=>{
       const list=courses(),next=lectures(list),first=next[0],x=first?.course,lecturer=first?.slot.lecturer||'';
-      const ticket=first?`<section class="cin-ticket"><div class="cin-ticket-art">${P.scene(x?x.art:-1,x?.term)}</div><div class="cin-ticket-body"><h2>${esc(first.name)}</h2><dl><div><dt>الموعد</dt><dd>${relative(first.day)}</dd></div><div><dt>الساعة</dt><dd>${to12h(first.slot.timeStart||'18:00')}</dd></div>${lecturer?`<div><dt>المحاضر</dt><dd>${esc(lecturer)}</dd></div>`:''}</dl>${first.link?link(first.live?'دخول المحاضرة الآن':first.today?'دخول المحاضرة':'رابط المحاضرة',first.link,'is-ink'):x?button('محاضرات المقرر',`SulukeraCinema.course(${arg(x.key)})`,'is-ink'):''}</div></section>`:'<p class="cin-empty">لا يوجد جدول محاضرات معتمد حاليًا.</p>';
-      const dates=[...next.slice(1).map(n=>({day:n.day,at:n.start,course:n.course,title:esc(n.name),text:`محاضرة، ${to12h(n.slot.timeStart||'18:00')} إلى ${to12h(n.slot.timeEnd||'20:00')}`,link:n.link})),
-        ...list.flatMap(c=>c.open.map(l=>({day:iso(new Date(l.closes_at)),at:1439,course:c,title:`واجب المحاضرة ${l.week}`,text:`${esc(c.name)}، آخر موعد للتسليم`,call:`SulukeraCinema.course(${arg(c.key)},${Number(l.week)})`}))),
+      const ticket=first?`<section class="cin-ticket"><div class="cin-ticket-art">${scene(x?x.art:-1,x?.term)}</div><div class="cin-ticket-body"><h2>${esc(first.name)}</h2><dl><div><dt>الموعد</dt><dd>${relative(first.day)}</dd></div><div><dt>الساعة</dt><dd>${to12h(first.slot.timeStart||'18:00')}</dd></div>${lecturer?`<div><dt>المحاضر</dt><dd>${esc(lecturer)}</dd></div>`:''}</dl>${first.link?link(first.live?'دخول المحاضرة الآن':first.today?'دخول المحاضرة':'رابط المحاضرة',first.link,'is-ink'):x?button('محاضرات المقرر',`SulukeraCinema.course(${arg(x.key)})`,'is-ink'):''}</div></section>`:'';
+      const joinSlot=s=>{const url=next.find(n=>n!==first&&n.slot.day===s.day&&n.name===s.subject)?.link;return url?link('رابط المحاضرة',url,'is-small'):'';};
+      const slots=getStudentScheduleSlots(currentUser.data),term=currentTerm(list),weekly=slots.length?`<div class="cin-week">${slots.map(s=>`<div><b>${esc(s.day)}</b><span class="cin-row-text"><strong>${esc(s.subject||'محاضرة')}</strong><small>${to12h(s.timeStart||'18:00')} إلى ${to12h(s.timeEnd||'20:00')}${s.lecturer?`، ${esc(s.lecturer)}`:''}</small></span>${joinSlot(s)}</div>`).join('')}</div>`:`<div class="cin-box">${(term?.items||[]).map(c=>`<div class="cin-row">${thumb(c)}<span class="cin-row-text"><strong>${esc(c.name)}</strong><small>${esc(status(c))}</small></span></div>`).join('')}<p class="cin-note">تظهر أيام المحاضرات وأوقاتها هنا فور اعتماد الجدول.</p></div>`;
+      const dates=[...list.flatMap(c=>c.open.map(l=>({day:iso(new Date(l.closes_at)),at:1439,course:c,title:`واجب المحاضرة ${l.week}`,text:`${esc(c.name)}، آخر موعد للتسليم`,call:`SulukeraCinema.course(${arg(c.key)},${Number(l.week)})`}))),
         ...exams().map(e=>({day:clean(e.date),at:minutes(e.startTime),course:list.find(c=>c.key===e.subjectKey),title:`اختبار ${esc(e.subjectName||'المقرر')}`,text:`${to12h(e.startTime)} إلى ${to12h(e.endTime)}`,call:"SulukeraCinema.go('exams')"}))].sort((a,b)=>a.day.localeCompare(b.day)||a.at-b.at);
-      const line=d=>d.call?row({...d,side:relative(d.day)}):`<div class="cin-row">${thumb(d.course)}<span class="cin-row-text"><strong>${d.title}</strong><small>${d.text}</small>${d.link?`<a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">رابط المحاضرة</a>`:''}</span><span class="cin-row-side">${relative(d.day)}</span></div>`;
-      return `<div class="cin-page"><h1 class="cin-title">جدولي</h1><div class="cin-two"><div>${ticket}</div><div>${dates.length?section('القادم',dates.map(line).join('')):''}</div></div><details class="cin-calendar"><summary>تقويم البرنامج${chevron}</summary><div class="cin-sheet">${renderProgramSchedule({})}</div></details><p class="cin-foot">جميع المواعيد بتوقيت السعودية</p></div>`;
+      const line=d=>row({...d,side:relative(d.day)});
+      return `<div class="cin-page"><h1 class="cin-title">جدولي</h1><div class="cin-plan"><div>${section(term?`محاضرات ${termName(term.no)}`:'المحاضرات',weekly)}${ticket}</div><div id="cinMonth">${calendar(list)}</div></div>${termPlan()}${dates.length?section('القادم',`<div class="cin-box">${dates.map(line).join('')}</div>`):''}<p class="cin-foot">جميع المواعيد بتوقيت السعودية</p></div>`;
     };
     el.innerHTML=draw();const user=currentUser,page=el.firstElementChild;
-    loadCoursework().then(()=>{if(currentUser===user&&active&&page.isConnected&&!page.querySelector('.cin-calendar').open)el.innerHTML=draw();}).catch(error=>console.warn('cinema schedule coursework',error.message));
+    loadCoursework().then(()=>{if(currentUser===user&&active&&page.isConnected)el.innerHTML=draw();}).catch(error=>console.warn('cinema schedule coursework',error.message));
   }
 
   /* ---------- exams: the entry area keeps its id, so starting, attempts and the survey stay exactly as they were ---------- */
@@ -253,9 +303,9 @@
       const score=e=>{const g=find(e)?.grade,s=g?.secureExamScore20;return s!==undefined&&s!==null?`${esc(s)} من 20`:g?.exam!=null&&isExamEntered(g)?`${esc(g.exam)} من ${settings.exam}`:'بانتظار الدرجة';};
       const line=(e,side)=>`<div class="cin-row">${thumb(find(e))}<span class="cin-row-text"><strong>${name(e)}</strong><small>${relative(clean(e.date))}، ${time(e)}</small></span><span class="cin-row-side">${side}</span></div>`;
       const until=e=>{if(blocked&&getActiveExamException(currentUser.fbKey,e.subjectKey))return 'مؤجل لك';const day=clean(e.date),k=left(day);return k===0?(now>=minutes(e.startTime)?'مفتوح الآن':'اليوم'):k===1?'غدًا':count(k,'بعد يوم','بعد يومين','أيام','يومًا').replace(/^(\d)/,'بعد $1');};
-      const ticket=first?(()=>{const x=find(first),lecturer=first.lecturerName||getLecturerName(x?.subject.lecturerUserId);return `<section class="cin-ticket"><div class="cin-ticket-art">${P.scene(x?x.art:-1,x?.term)}</div><div class="cin-ticket-body"><h2>${name(first)}</h2><dl><div><dt>الموعد</dt><dd>${relative(clean(first.date))}</dd></div><div><dt>الوقت</dt><dd>${time(first)}</dd></div>${lecturer&&lecturer!=='—'?`<div><dt>المحاضر</dt><dd>${esc(lecturer)}</dd></div>`:''}</dl><p class="cin-ticket-note">${until(first)}</p></div></section>`;})():`<p class="cin-empty">لا توجد اختبارات قادمة. عند نشر الجدول يظهر موعد كل مقرر هنا.</p>`;
+      const ticket=first?(()=>{const x=find(first),lecturer=first.lecturerName||getLecturerName(x?.subject.lecturerUserId);return `<section class="cin-ticket"><div class="cin-ticket-art">${scene(x?x.art:-1,x?.term)}</div><div class="cin-ticket-body"><h2>${name(first)}</h2><dl><div><dt>الموعد</dt><dd>${relative(clean(first.date))}</dd></div><div><dt>الوقت</dt><dd>${time(first)}</dd></div>${lecturer&&lecturer!=='—'?`<div><dt>المحاضر</dt><dd>${esc(lecturer)}</dd></div>`:''}</dl><p class="cin-ticket-note">${until(first)}</p></div></section>`;})():`<section class="cin-section"><header><h2>الاختبارات القادمة</h2></header><p class="cin-empty">لا توجد اختبارات قادمة. عند نشر الجدول يظهر موعد كل مقرر هنا.</p></section>`;
       const rest=ahead.slice(1).map(e=>line(e,until(e))).join(''),done=past.map(e=>line(e,score(e))).join('');
-      return `${ticket}${rest?section('بعده',rest):''}${done?section('اختبارات سابقة',done):''}`;
+      return `<div>${ticket}${rest?section('بعده',rest):''}</div>${done?section('اختبارات سابقة',done,'','cin-past'):''}`;
     };
     host().innerHTML=`<div class="cin-page"><h1 class="cin-title">الاختبارات</h1><div class="cin-two cin-exams"><div id="cinExamDates">${draw()}</div><section class="cin-section"><header><h2>الدخول إلى الاختبار</h2></header><div id="secureExamArea">${blocked?'<div class="empty">الاختبار مؤجل وفق الاستثناء المعتمد.</div>':'<div class="empty">جاري التحقق من الاختبارات المتاحة...</div>'}</div></section></div><p class="cin-foot">جميع المواعيد بتوقيت السعودية</p></div>`;
     if(blocked)secureExamList=[];
@@ -316,7 +366,16 @@
   const text=label=>String(label).replace(/^[^\p{L}]+/u,'');
   function more(){
     const line=(id,label,call)=>`<button type="button" class="cin-row" onclick="${esc(call)}"><i class="cin-icon">${icon(ICONS[id]||ICONS.more)}</i><span class="cin-row-text"><strong>${label}</strong></span><span class="cin-row-side">${chevron}</span></button>`;
-    host().innerHTML=`<div class="cin-page">${professional?`<h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${[currentUser.data.id,currentUser.data.program||'إدارة السلوك التنظيمي'].filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p>`:personalCard()}<div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
+    if(!professional)return accountPage(line);
+    host().innerHTML=`<div class="cin-page"><h1 class="cin-title">${esc(getStudentDisplayName(currentUser.data))}</h1><p class="cin-sub">${[currentUser.data.id,currentUser.data.program||'إدارة السلوك التنظيمي'].filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join('، ')}</p><div class="cin-section">${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</div></div>`;
+  }
+  function accountPage(line){
+    const st=currentUser.data,levels=floors().floors.filter(f=>f.items.length),list=levels.flatMap(f=>f.items),done=list.filter(x=>x.stage==='done').length,part=t=>t.items.filter(x=>x.stage==='done').length;
+    const data=pairs=>`<dl class="cin-data">${pairs.map(([k,v])=>`<div><dt>${k}</dt><dd><bdi>${esc(v||'غير مسجل')}</bdi></dd></div>`).join('')}</dl>`;
+    host().innerHTML=`<div class="cin-page"><h1 class="cin-title">حسابي</h1><div class="cin-me">${personalCard()}
+      <section class="cin-box"><h2>تقدمك في البرنامج</h2><p class="cin-me-count"><b>${done}</b> من ${list.length} مقررًا مجتازًا</p>${levels.map(t=>`<div class="cin-me-term"><span>${termName(t.no)}</span><i><b style="width:${Math.round(part(t)/t.items.length*100)}%"></b></i><small>${part(t)} من ${t.items.length}</small></div>`).join('')}</section>
+      <section class="cin-box"><h2>بياناتي</h2>${data([['الاسم الكامل',getStudentDisplayName(st)],['الرقم الطلابي',st.id],['البرنامج',st.program],['الرخصة',licence(st)],['الدفعة',st.batch],['البريد الإلكتروني',st.email],['رقم الجوال',st.phone]])}${has('requests')?button('طلب تحديث البيانات',"SulukeraCinema.go('requests')",'is-small'):''}</section>
+      <section class="cin-box"><h2>الإعدادات</h2>${line('transcript','كشف الدرجات',"SulukeraCinema.go('transcript')")}${line('password','تغيير كلمة المرور','changeMyPassword()')}${line('logout','تسجيل الخروج','doLogout()')}</section></div></div>`;
   }
 
   /* ---------- appearance: day (default), night, or the device's own setting ---------- */
@@ -389,6 +448,8 @@
     }else switchAppTab(id,getAppTabButtonById(id));
     root.scrollTo(0,0);
   }
+  function day(value){pickedDay=pickedDay===value?'':value;drawMonth();document.querySelector('.cin-month-grid [aria-label^="'+fmt(value)+'"]')?.focus();}
+  function moveMonth(step){const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+step);month=d.toISOString().slice(0,7);pickedDay='';drawMonth();document.querySelector('.cin-month-go'+(step>0?':last-of-type':''))?.focus();}
   function grade(key){openGrade=key||null;if(tab==='grades')host().innerHTML=gradesPage();else{pending={grade:key};go('grades');}root.scrollTo(0,0);}
   function course(key,week=0,inquiries=false){
     if(tab==='courses'&&cw&&cwData===cw){openCourse=key;openWeek=week;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);}
@@ -401,7 +462,7 @@
     const lesson=cw?.lessons.find(l=>l.id===id),href=url(lesson?.recording_url);if(!href)return;
     if(cwUsesRecordingWatch(lesson)||new URL(href).hostname==='drive.google.com')void cwOpenRecording(id);else root.open(href,'_blank','noopener');
   }
-  function enable(list){items=list;active=true;professional=list[0]?.id==='professional';tower=null;openCourse=null;openGrade=null;openWeek=0;if(cwUser!==currentUser){cw=null;cwUser=null;}document.body.classList.add('cinema');nav();themeMenu();mark(list[0].id);}
+  function enable(list){items=list;active=true;professional=list[0]?.id==='professional';tower=null;month='';pickedDay='';openCourse=null;openGrade=null;openWeek=0;if(cwUser!==currentUser){cw=null;cwUser=null;}document.body.classList.add('cinema');nav();themeMenu();mark(list[0].id);}
   function join(item){if(!active||professional||items.some(i=>i.id===item.id))return;items=[...items,item];nav();mark(tab);if(currentAppTab==='home')home();}
   function disable(){if(!active)return;active=false;cw=null;cwUser=null;items=[];document.body.classList.remove('cinema');delete document.body.dataset.cin;for(const id of ['cinNav','cinSub','cinNow'])document.getElementById(id)?.remove();document.getElementById('cinTheme')?.remove();paint();}
   const ready=()=>active&&typeof currentUser!=='undefined'&&currentUser?.role==='student';
@@ -431,9 +492,9 @@
     if(!act.length&&all.length){document.getElementById('secureExamArea').innerHTML='<div class="empty">لا يوجد اختبار مفتوح الآن. يظهر زر البدء هنا في موعد الاختبار.</div>';return;}
     secureExamList=act;try{return before();}finally{secureExamList=all;}
   });
-  hook('renderStudentAccountTab',before=>{const out=before(),card=host().querySelector('.card');if(card){card.querySelectorAll('div').forEach(d=>{if(!d.children.length&&d.textContent.includes('من الزر العلوي'))d.textContent=d.textContent.replace('من الزر العلوي','من الزر أدناه');});card.insertAdjacentHTML('beforeend',button('تغيير كلمة المرور','changeMyPassword()','is-ink'));}return out;});
+  hook('renderStudentAccountTab',before=>{if(!professional)return more();const out=before(),card=host().querySelector('.card');if(card){card.querySelectorAll('div').forEach(d=>{if(!d.children.length&&d.textContent.includes('من الزر العلوي'))d.textContent=d.textContent.replace('من الزر العلوي','من الزر أدناه');});card.insertAdjacentHTML('beforeend',button('تغيير كلمة المرور','changeMyPassword()','is-ink'));}return out;});
   for(const name of ['cwSolve','cwReflection','cwViewAnswers'])hook(name,before=>Promise.resolve(before()).then(()=>{if(!host().querySelector('.cin-page,.cin-rest'))root.scrollTo(0,0);}));
   // Pieces reused by the professional programme pages (professional-cinema.js).
   const kit={P,hook,host,esc,arg,url,icon,chevron,button,link,section,row,relative,iso,clean,fmt,count,isProfessional:()=>professional};
-  root.SulukeraCinema={kit,join,theme,go,course,grade,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
+  root.SulukeraCinema={kit,join,day,month:moveMonth,theme,go,course,grade,watch,list(){openCourse=null;openWeek=0;host().innerHTML=cwStudentCoursesMarkup();root.scrollTo(0,0);},week(no,open){if(open)openWeek=no;else if(openWeek===no)openWeek=0;}};
 })(window);
