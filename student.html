@@ -318,7 +318,7 @@ tr:hover td{background:#f8faff;}
 .pro-unit-fold .pro-fold-open,.pro-unit-fold[open] .pro-fold-closed{display:none}
 .pro-unit-fold[open] .pro-fold-open{display:inline}
 </style>
-<link rel="stylesheet" href="login-card.css?v=20270107">
+<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270108"></script>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-student-survey">
 </head>
@@ -679,7 +679,7 @@ async function requestPasswordLink(){
   if(!/^SUL-\d+$/.test(username)){result.textContent='اكتب الرقم الطلابي بهذا الشكل: SUL-001';return;}
   button.disabled=true;result.textContent='';
   try{
-    const response=await fetch(EXAM_API_BASE+'/student-activation/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
+    const response=await steadyFetch(EXAM_API_BASE+'/student-activation/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
     if(!response.ok)throw new Error('HTTP '+response.status);
     result.textContent='إذا كان الرقم صحيحًا يصلك الرابط على بريدك المسجل خلال دقائق. تفقد البريد غير المرغوب فيه أيضًا، وإذا لم يصلك تواصل مع إدارة سلوكيرا.';
   }catch(error){console.error('Password link error',error);result.textContent='تعذر الإرسال الآن. أعد المحاولة بعد قليل.';}
@@ -1773,7 +1773,7 @@ function renderStudentExamsTab(){
 async function secureExamRequest(path,options={}){
   const user=firebase.auth().currentUser;
   if(!user) throw new Error('انتهت جلسة الدخول');
-  const response=await fetch(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
+  const response=await (/^(GET)?$/i.test(options.method||'')?steadyFetch:fetch)(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
   const result=await response.json();
   if(!response.ok) throw new Error(result.error||'تعذر الاتصال بنظام الاختبارات');
   return result;

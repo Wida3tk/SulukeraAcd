@@ -304,7 +304,7 @@ select[id$="StatusFilter"]{padding:9px 12px;border:1.5px solid var(--border);bor
 .sch-pc{padding:3px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);min-height:44px;}
 .sch-ps{border-radius:5px;padding:4px 6px;font-size:10px;color:white;height:100%;display:flex;flex-direction:column;justify-content:center;}
 </style>
-<link rel="stylesheet" href="login-card.css?v=20270107">
+<link rel="stylesheet" href="login-card.css?v=20270107"><script src="steady-fetch.js?v=20270108"></script>
 <link rel="stylesheet" href="coursework.css?v=20261115-watch-progress">
 <link rel="stylesheet" href="lecturer-survey.css?v=20261008-survey">
 <link rel="stylesheet" href="evaluation-dashboard.css?v=20261008-dimensions">
@@ -6337,7 +6337,7 @@ async function saveExamRetake(studentKey){
 async function secureAdminExamRequest(path,options={}){
   const user=firebase.auth().currentUser;
   if(!user) throw new Error('انتهت جلسة الدخول');
-  const response=await fetch(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
+  const response=await (/^(GET)?$/i.test(options.method||'')?steadyFetch:fetch)(EXAM_API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+await user.getIdToken(),...(options.headers||{})}});
   const result=await response.json();
   if(!response.ok) throw new Error(result.error||'تعذر الاتصال بخادم الاختبارات');
   return result;
