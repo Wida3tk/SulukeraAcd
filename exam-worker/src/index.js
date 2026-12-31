@@ -1154,7 +1154,7 @@ export default {
     ctx.waitUntil(syncAcademicExamGrades(env,firebaseAdminToken,{limit:20}));
     ctx.waitUntil(retryPendingCoursework(env,{firebaseAdminToken}).then(result=>{if(result.attempted)console.log("coursework_sync_retry",result);}));
   },
-  async fetch(request, env) {
+  async fetch(request, env, execution) {
     let completeAudit=null;
     const response=await (async()=>{
     if (request.method === "OPTIONS")
@@ -1172,7 +1172,7 @@ export default {
       if(media)return media;
       const monthly=await handleMonthlyReport(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env))});
       if(monthly)return monthly;
-      const activation=await handlePublicActivation(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env)),setPassword:(username,password)=>setStudentPassword(env,username,password)});
+      const activation=await handlePublicActivation(request,env,path,{firebaseAdminRead:async key=>readGraduationDirectory(FIREBASE_DB,key,await firebaseAdminToken(env)),setPassword:(username,password)=>setStudentPassword(env,username,password),defer:execution?.waitUntil?job=>execution.waitUntil(job):null});
       if(activation){const response=reply(request,activation);response.headers.set('Cache-Control','private, no-store');return response;}
       const auth = await authenticate(request);
       if(path==='/admin/whatsapp/project-students'&&request.method==='GET')return reply(request,await whatsappProjectStudents(env,auth));
