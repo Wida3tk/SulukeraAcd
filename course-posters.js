@@ -1,10 +1,10 @@
-/* رسومات المقررات (البوسترات). كل رسمة في دالة واحدة أدناه: لتغيير شكل مقرر عدّل دالته فقط، ولتغيير لون فصل عدّل TERM.
+/* رسومات المقررات (البوسترات). كل رسمة في دالة واحدة أدناه: لتغيير شكل مقرر عدّل دالته فقط، ولتغيير اللون عدّل TERM.
    Drawing only: no data access, no network. Canvas is 240x320; keep titles free above y=140. */
 (function(root){
   'use strict';
   const IV='#F3EBDD';
-  // لون واحد لكل فصل: [الأرضية، الغامق، المتوسط، الفاتح]
-  const TERM=[['#1733C4','#0E1F86','#3F5BE6','#8FA2F5'],['#7C1D2C','#50101B','#A33A48','#D08A90'],['#0F5247','#083530','#2B7A6B','#8DBDAF'],['#4B2657','#301638','#74467F','#B596BD'],['#8C5A22','#5E3A12','#B07D3F','#DDBB8A'],['#23466B','#142C47','#426C95','#97B4CF']];
+  // الأزرق الغامق لكل الفصول، بطلب الإدارة: [الأرضية، الغامق، المتوسط، الفاتح]
+  const TERM=[['#17307A','#0C1A4A','#3F5BE6','#8FA2F5']];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n=v=>String(Math.round(v*100)/100);
   const RL=' stroke-linecap="round" stroke-linejoin="round"';
@@ -127,7 +127,7 @@
     const [G,D,M,T]=colors(index,term),k='cp'+(++uid),u=v=>`url(#${k}${v})`;
     const lg=(id,a,b)=>`<linearGradient id="${k}${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
     return `<defs>${lg('g',IV,T)}${lg('h',M,D)}${lg('b',G,D)}<radialGradient id="${k}s" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${IV}"/><stop offset="1" stop-color="${M}"/></radialGradient></defs><rect x="-400" y="0" width="1040" height="320" fill="${u('b')}"/>`+
-      ((index>=100?UNITS[index-100]:COURSES[index])||GENERIC).draw({G,D,M,T,g:u('g'),h:u('h'),s:u('s'),tint:G==='#1733C4'?['#C9D0F0','#6C82EC']:[T,M]});
+      ((index>=100?UNITS[index-100]:COURSES[index])||GENERIC).draw({G,D,M,T,g:u('g'),h:u('h'),s:u('s'),tint:['#C9D0F0','#6C82EC']});
   }
   function lines(name){
     const out=[''];for(const w of String(name||'').trim().split(/\s+/)){const last=out[out.length-1];if(last&&(last+' '+w).length>13)out.push(w);else out[out.length-1]=(last+' '+w).trim();}
